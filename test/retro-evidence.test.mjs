@@ -535,6 +535,54 @@ describe('gate', () => {
     assert.equal(signal(model.evidence, 're-dispatched-stages').fired, true);
   });
 
+  it('owes a retro when a child bead is blocked and its trail recorded no blocked outcome', async () => {
+    const halted = createBead({
+      id: 'agnt-ctx-verify',
+      title: 'Verify',
+      labels: ['stage:verify'],
+      status: 'blocked',
+      notes: '[2026-11-29T21:40:00.000Z] [verify] trail:aa\nOutcome: partial\nEvidence: 2 of 3 tests pass',
+    });
+
+    const model = await evidence({ children: [halted] });
+
+    assert.equal(model.evidence.gate.verdict, 'owed');
+    assert.deepEqual(model.evidence.blocked, [
+      { bead: 'agnt-ctx-verify', stage: 'verify', why: 'bead status is blocked' },
+    ]);
+    assert.equal(signal(model.evidence, 'blocked-stages').fired, true);
+    assert.equal(
+      signal(model.evidence, 'blocked-stages').detail,
+      '1 blocked stage: verify (agnt-ctx-verify: bead status is blocked)',
+    );
+  });
+
+  it('owes a retro when a title marks a re-run and the chore carries one dispatch record', async () => {
+    const reRun = createBead({
+      id: 'agnt-ctx-review-2',
+      title: '[agnt-ctx-h2t8] Review (re-run 2)',
+      labels: ['stage:review'],
+      notes: dispatchRecord({ at: '2026-11-29T21:40:00.000Z' }),
+    });
+
+    const model = await evidence({ children: [reRun] });
+
+    assert.equal(model.evidence.gate.verdict, 'owed');
+    assert.deepEqual(model.evidence.redispatched, [
+      {
+        bead: 'agnt-ctx-review-2',
+        stage: 'review',
+        dispatches: 1,
+        why: 'title marks a fresh instance of an earlier stage',
+      },
+    ]);
+    assert.equal(signal(model.evidence, 're-dispatched-stages').fired, true);
+    assert.equal(
+      signal(model.evidence, 're-dispatched-stages').detail,
+      '1 re-dispatched stage: review (agnt-ctx-review-2: title marks a fresh instance of an earlier stage)',
+    );
+  });
+
   it('names no stage as blocked once a later checkpoint records another outcome', async () => {
     const resumed = createBead({
       id: 'agnt-ctx-verify',

@@ -9,7 +9,7 @@
 // renderer emits and their order, the body it preserves, one dated line per
 // recurrence — never a snapshot of the skill's own text.
 
-import { describe, it } from "node:test";
+import { before, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { chmod, cp, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
@@ -380,7 +380,32 @@ async function stageInstall() {
   return join(packageRoot, "bin", "agent-cortex.mjs");
 }
 
-const CLI = await stageInstall();
+/**
+ * The staged CLI, built once for the file by the `before()` hook below.
+ *
+ * Staging belongs in a hook, not in a module-scope `await`. Node starts running a
+ * file's registered tests while the module is still evaluating, so a module-scope
+ * `await` that follows a `describe` lets those tests finish — and lets the file-level
+ * cleanup in `createTempRoot` remove the temp root — while the copy is still in
+ * flight, which deletes the install the later cases run. A root-level hook always
+ * runs before every test and every `after()` hook in the file, so the install exists
+ * before anything can use it or remove it.
+ * @type {string | null}
+ */
+let stagedCli = null;
+
+before(async () => {
+  stagedCli = await stageInstall();
+});
+
+/**
+ * The staged CLI, once the file's `before()` hook has built it.
+ * @returns {string}
+ */
+function cliPath() {
+  if (stagedCli === null) throw new Error("the staged CLI is missing: the file's before() hook did not run");
+  return stagedCli;
+}
 
 /**
  * Run the staged CLI.
@@ -392,7 +417,7 @@ function runCli(args, { env = {}, stdin } = {}) {
   return new Promise((resolve) => {
     const child = execFile(
       process.execPath,
-      [CLI, ...args],
+      [cliPath(), ...args],
       { env: { ...process.env, ...env } },
       (error, stdout, stderr) => {
         resolve({ exitCode: error ? (typeof error.code === "number" ? error.code : 1) : 0, stdout, stderr });

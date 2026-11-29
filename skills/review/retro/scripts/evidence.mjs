@@ -137,10 +137,13 @@ export class EvidenceError extends Error {
 
 /** @typedef {'pi' | 'claude'} Harness */
 
-/** One dependency edge, as `bd show --json` prints it.
+/** One dependency edge, as `bd children <id> --json` prints it. An edge names the bead that
+ * carries it and the bead it waits for; `bd show <id> --json` prints a different shape (a
+ * populated bead under `dependencies`), which this module never reads.
  * @typedef {object} Dependency
- * @property {string} id
- * @property {string} [dependency_type]
+ * @property {string} issue_id
+ * @property {string} depends_on_id
+ * @property {string} type
  */
 
 /** One bead, with only the fields this script reads.
@@ -389,9 +392,27 @@ export function sessionRoot({ harness, home, env = {}, override = null }) {
   return join(home, ...layout.segments);
 }
 
+/** The slug length at which Claude Code stops trusting a munged cwd and appends a hash. */
+const CLAUDE_SLUG_LIMIT = 200;
+
 /**
- * The directory one harness files a cwd's sessions under. pi wraps the munged path in `--`,
- * claude does not; both drop the leading separator and join the rest with `-`.
+ * The 32-bit string hash Claude Code appends to a truncated project directory name, printed in
+ * base 36. Reproduced because the hash is part of the directory name: a slug that truncates
+ * without it names a directory that does not exist.
+ * @param {string} value
+ * @returns {string}
+ */
+function stringHash(value) {
+  let hash = 0;
+  for (let index = 0; index < value.length; index += 1) hash = ((hash << 5) - hash + value.charCodeAt(index)) | 0;
+  return Math.abs(hash).toString(36);
+}
+
+/**
+ * The directory one harness files a cwd's sessions under. pi wraps the path in `--`, keeping
+ * every character but the separators; claude munges every character that is not a letter or
+ * digit to `-`, and appends a hash once the name passes 200 characters. Both are what the
+ * harness itself writes, so a resolved directory is one that exists when the sessions do.
  * @param {object} input
  * @param {Harness} input.harness
  * @param {string} input.root
@@ -399,9 +420,12 @@ export function sessionRoot({ harness, home, env = {}, override = null }) {
  * @returns {string}
  */
 export function cwdDirectory({ harness, root, cwd }) {
+  if (harness === 'claude') {
+    const slug = cwd.replace(/[^a-zA-Z0-9]/g, '-');
+    return join(root, slug.length <= CLAUDE_SLUG_LIMIT ? slug : `${slug.slice(0, CLAUDE_SLUG_LIMIT)}-${stringHash(cwd)}`);
+  }
   const normalised = cwd.replaceAll('\\', '/').replace(/^\/+/, '').replace(/\/+$/, '');
-  const slug = normalised.replaceAll('/', '-');
-  return harness === 'pi' ? join(root, `--${slug}--`) : join(root, `-${slug}`);
+  return join(root, `--${normalised.replaceAll('/', '-')}--`);
 }
 
 /**
@@ -617,7 +641,7 @@ export function repairedStage({ fix, children }) {
   for (const child of children) {
     if (child.id === fix.id) continue;
     const waits = (child.dependencies ?? []).some(
-      (dependency) => dependency.id === fix.id && (dependency.dependency_type ?? 'blocks') === 'blocks',
+      (dependency) => dependency.depends_on_id === fix.id && dependency.type === 'blocks',
     );
     if (waits) return stageOf(child);
   }

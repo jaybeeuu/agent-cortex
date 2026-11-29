@@ -53,7 +53,7 @@ const FEATURE_ID = 'agnt-ctx-retro-1';
  * @property {string} [notes]
  * @property {string} [updated_at]
  * @property {string[]} [labels]
- * @property {{ id: string, dependency_type?: string }[]} [dependencies]
+ * @property {{ issue_id: string, depends_on_id: string, type: string }[]} [dependencies]
  */
 
 /** The evidence object this script prints, as the assertions read it.
@@ -267,6 +267,58 @@ describe('sessions', () => {
     assert.equal(cwdDirectory({ harness: 'pi', root: '/sessions', cwd: '/work/feature-x' }), '/sessions/--work-feature-x--');
     assert.equal(cwdDirectory({ harness: 'claude', root: '/projects', cwd: '/work/feature-x' }), '/projects/-work-feature-x');
   });
+
+  it('keeps a dot in the pi directory name and munges it to a dash in the claude one', () => {
+    const cwd = '/home/someone/src/app/.agent-cortex/worktrees/task-1';
+
+    assert.equal(
+      cwdDirectory({ harness: 'pi', root: '/sessions', cwd }),
+      '/sessions/--home-someone-src-app-.agent-cortex-worktrees-task-1--',
+    );
+    assert.equal(
+      cwdDirectory({ harness: 'claude', root: '/projects', cwd }),
+      '/projects/-home-someone-src-app--agent-cortex-worktrees-task-1',
+    );
+  });
+
+  it('truncates and hashes a claude directory name longer than 200 characters, as Claude Code does', () => {
+    const cwd =
+      '/home/someone/src/agent-cortex/packages/a-very-long-package-name/src/features/a-feature-with-a-long-name/implementations/an-implementation-with-a-really-long-name/.agent-cortex/worktrees/agnt-ctx-h2t8-2';
+
+    assert.equal(
+      cwdDirectory({ harness: 'claude', root: '/projects', cwd }),
+      '/projects/-home-someone-src-agent-cortex-packages-a-very-long-package-name-src-features-a-feature-with-a-long-name-implementations-an-implementation-with-a-really-long-name--agent-cortex-worktrees-agnt-ctx-h2t8-tjw0m6',
+    );
+  });
+
+  it('finds the claude transcript of a cwd containing a dot', async () => {
+    const workspace = await tempRoot.createWorkspace();
+    const root = join(workspace, 'claude-projects');
+    const cwd = '/home/someone/src/app/.agent-cortex/worktrees/task-1';
+    const directory = join(root, '-home-someone-src-app--agent-cortex-worktrees-task-1');
+    await mkdir(directory, { recursive: true });
+    const path = join(directory, 'b1d5e5c0-session.jsonl');
+    await writeFile(path, '');
+    await utimes(path, new Date('2026-11-29T21:39:00.000Z'), new Date('2026-11-29T21:39:00.000Z'));
+
+    const model = await evidence({
+      children: [
+        createBead({
+          id: 'agnt-ctx-code',
+          labels: ['stage:code'],
+          updated_at: '2026-11-29T21:50:00.000Z',
+          notes: dispatchRecord({ at: '2026-11-29T21:37:00.000Z', cwd }),
+        }),
+      ],
+      argv: ['--claude-sessions', root],
+    });
+
+    assert.equal(model.evidence.transcripts, true);
+    assert.deepEqual(
+      model.evidence.sessions.map((session) => session.path),
+      [path],
+    );
+  });
 });
 
 // ─── Session store configuration ─────────────────────────────────────────────
@@ -323,7 +375,7 @@ describe('gate', () => {
       id: 'agnt-ctx-code-2',
       title: '[x] Code (re-run 1)',
       labels: ['stage:code'],
-      dependencies: [{ id: 'agnt-ctx-fix', dependency_type: 'blocks' }],
+      dependencies: [{ issue_id: 'agnt-ctx-code-2', depends_on_id: 'agnt-ctx-fix', type: 'blocks' }],
     });
     const rejected = createBead({ id: 'agnt-ctx-review', title: 'Review', labels: ['stage:review', 'defect:test-unproven'] });
 

@@ -8,7 +8,8 @@
 // Three rules shape the code:
 //
 //   • **No network.** Nothing here imports a network module or calls the `fetch`
-//     seam it accepts, and a test injects a thrower to prove no path reaches one.
+//     seam it accepts, and a test files an item in a process where no network
+//     module resolves and no global network function exists.
 //   • **No silent fallback.** A destination that cannot be used fails with the path
 //     and the reason, names the setting it came from, and writes nothing.
 //   • **Async only.** `bin/` and `scripts/` are scanned by `scripts/check-no-sync.mjs`.
@@ -286,8 +287,8 @@ async function prepareDirectory(dir) {
  *
  * `fetch` is the module's only network seam. This function never calls it: it is
  * accepted here so a later adapter has to take the caller's network function
- * instead of reaching for the global, and the test injects a thrower to prove no
- * write path touches one.
+ * instead of reaching for the global, and the test files an item with it replaced
+ * by a thrower in a process where no network module resolves.
  * @param {FeedbackItem} item
  * @param {FeedbackDestination} destination
  * @param {{ fetch?: typeof fetch }} [options]

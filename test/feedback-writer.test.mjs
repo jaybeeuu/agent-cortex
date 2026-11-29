@@ -21,6 +21,8 @@ import { resolveDestination, fileFeedback } from "../scripts/lib/feedback.mjs";
 import { unquoteScalar } from "../scripts/lib/yaml-scalar.mjs";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const WRITER_MODULE = new URL("../scripts/lib/feedback.mjs", import.meta.url);
+const NETWORK_GUARD = new URL("./helpers/block-network-access.mjs", import.meta.url);
 const tempRoot = createTempRoot("agent-cortex-feedback-");
 
 /**
@@ -70,6 +72,36 @@ function frontMatter(text) {
 /** @param {string} dir @returns {Promise<string[]>} */
 async function itemFiles(dir) {
   return (await readdir(dir).catch(() => [])).filter((name) => name.endsWith(".md")).sort();
+}
+
+/**
+ * File one item in a child process where no network module resolves and no global
+ * network function exists, so any network path the writer takes fails the run. The
+ * injected network function is a thrower as well, so the seam it accepts is proven
+ * unreached on the same run.
+ * @param {import("../scripts/lib/feedback.mjs").FeedbackItem} item
+ * @param {string} dir
+ * @returns {Promise<{ exitCode: number, stdout: string, stderr: string }>}
+ */
+function fileFeedbackWithoutNetwork(item, dir) {
+  const script = [
+    `import { fileFeedback } from ${JSON.stringify(WRITER_MODULE.href)};`,
+    `const result = await fileFeedback(${JSON.stringify(item)}, ${JSON.stringify({
+      kind: "dir",
+      path: dir,
+      source: "default",
+    })}, { fetch: () => { throw new Error("the writer reached the network"); } });`,
+    "process.stdout.write(result.path);",
+  ].join("\n");
+  return new Promise((resolve) => {
+    execFile(
+      process.execPath,
+      ["--import", NETWORK_GUARD.href, "--input-type=module", "-e", script],
+      (error, stdout, stderr) => {
+        resolve({ exitCode: error ? (typeof error.code === "number" ? error.code : 1) : 0, stdout, stderr });
+      },
+    );
+  });
 }
 
 describe("resolveDestination", () => {
@@ -179,10 +211,18 @@ describe("fileFeedback", () => {
 
     const first = await fileFeedback(createItem({ title: "Slug collision" }), destination);
     const second = await fileFeedback(createItem({ title: "Slug, collision" }), destination);
+    const third = await fileFeedback(createItem({ title: "Slug/collision" }), destination);
 
-    assert.notEqual(first.path, second.path);
-    assert.equal(frontMatter(await readFile(first.path, "utf8")).title, "Slug collision");
-    assert.equal(frontMatter(await readFile(second.path, "utf8")).title, "Slug, collision");
+    const names = [first, second, third].map((result) => result.path.slice(destination.path.length + 1));
+    assert.deepEqual(names, [
+      "2026-05-01-feedback-slug-collision.md",
+      "2026-05-01-feedback-slug-collision-2.md",
+      "2026-05-01-feedback-slug-collision-3.md",
+    ]);
+    const titles = await Promise.all(
+      [first, second, third].map(async (result) => frontMatter(await readFile(result.path, "utf8")).title),
+    );
+    assert.deepEqual(titles, ["Slug collision", "Slug, collision", "Slug/collision"]);
   });
 
   it("fails when the destination is a file, naming the path, and writes nothing", async () => {
@@ -192,7 +232,12 @@ describe("fileFeedback", () => {
 
     await assert.rejects(
       fileFeedback(createItem(), { kind: "dir", path: filePath, source: "AGENT_CORTEX_FEEDBACK_DEST" }),
-      /it is a file, not a directory/,
+      (error) => {
+        const message = /** @type {Error} */ (error).message;
+        assert.ok(message.includes(filePath), `the refusal names the path it cannot use: ${message}`);
+        assert.match(message, /it is a file, not a directory/);
+        return true;
+      },
     );
     assert.deepEqual(await itemFiles(destination.path), []);
   });
@@ -211,16 +256,14 @@ describe("fileFeedback", () => {
     assert.deepEqual(await itemFiles(destination.path), []);
   });
 
-  it("never calls the injected network function", async () => {
+  it("files an item when no network module resolves and no network function exists", async () => {
     const destination = await createDestination();
 
-    const result = await fileFeedback(createItem(), destination, {
-      fetch: () => {
-        throw new Error("the writer reached the network");
-      },
-    });
+    const result = await fileFeedbackWithoutNetwork(createItem(), destination.path);
 
-    assert.equal(frontMatter(await readFile(result.path, "utf8")).area, "feedback");
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(dirname(result.stdout), destination.path);
+    assert.equal(frontMatter(await readFile(result.stdout, "utf8")).area, "feedback");
   });
 });
 
@@ -359,6 +402,21 @@ describe("ctx feedback", () => {
 
     assert.notEqual(result.exitCode, 0);
     assert.match(result.stderr, /Usage: agent-cortex feedback/);
+  });
+
+  it("exits non-zero and files into no other directory when the configured destination is a file", async () => {
+    const { home, env } = await createHome();
+    const destination = await tempRoot.createWorkspace();
+    const filePath = join(destination, "feedback.json");
+    await writeFile(filePath, "{}");
+
+    const result = await runCli(["feedback", "## What happened\n\nIt broke."], {
+      env: { ...env, AGENT_CORTEX_FEEDBACK_DEST: `dir:${filePath}` },
+    });
+
+    assert.notEqual(result.exitCode, 0);
+    assert.ok(result.stderr.includes(filePath), `the refusal names the path: ${result.stderr}`);
+    assert.deepEqual(await itemFiles(join(home, ".agent-cortex", "feedback")), []);
   });
 
   it("refuses an unknown severity before writing", async () => {

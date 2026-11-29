@@ -147,17 +147,71 @@ export async function resolveDestination(env = process.env, homeDir = homedir())
 
 // ─── The renderer ─────────────────────────────────────────────────────────────
 
+// A caller's text is written as a YAML double-quoted scalar, because YAML has an
+// escape for every character a body of caller text can hold: the quote, the
+// backslash, and each control character that would otherwise split the line the
+// front matter is made of. The reader below reverses exactly this set, and nothing
+// else, so the value a file records is the value that was filed.
+const CONTROL_ESCAPES = new Map([
+  ["\0", "\\0"],
+  ["\u0007", "\\a"],
+  ["\b", "\\b"],
+  ["\t", "\\t"],
+  ["\n", "\\n"],
+  ["\v", "\\v"],
+  ["\f", "\\f"],
+  ["\r", "\\r"],
+  ["\u001b", "\\e"],
+]);
+const ESCAPE_CHARACTERS = new Map([
+  ["\\", "\\"],
+  ['"', '"'],
+  ...new Map([...CONTROL_ESCAPES].map(([character, escape]) => [escape.slice(1), character])),
+]);
+
+/**
+ * One character of a caller's text as it appears inside a double-quoted YAML
+ * scalar: the character itself, or its escape.
+ * @param {string} character
+ * @returns {string}
+ */
+function escapeCharacter(character) {
+  if (character === "\\") return "\\\\";
+  if (character === '"') return '\\"';
+  return CONTROL_ESCAPES.get(character) ?? `\\x${character.charCodeAt(0).toString(16).padStart(2, "0")}`;
+}
+
 /**
  * A caller-supplied front-matter scalar, always double-quoted so a value that holds
  * a colon, a comment marker or a leading indicator character is read as a string
- * rather than as structure. `title`, `source` and `area` are caller text and go
- * through this. `date` is generated and `severity` is one of a closed set, so
- * neither can carry one.
+ * rather than as structure, and escaped so a quote, a backslash or a control
+ * character cannot end the line or start an escape of its own. `title`, `source`
+ * and `area` are caller text and go through this. `date` is generated and
+ * `severity` is one of a closed set, so neither can carry one.
  * @param {string} value
  * @returns {string}
  */
 function quoteScalar(value) {
-  return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+  return `"${value.replace(/["\\\u0000-\u001f\u007f]/g, escapeCharacter)}"`;
+}
+
+/**
+ * Read back a value this renderer wrote: strip the quotes, then reverse each escape
+ * {@link quoteScalar} emits. A bare value, or one whose quotes do not enclose it, is
+ * read the shared way, because it was not written here.
+ * @param {string} value
+ * @returns {string}
+ */
+function unquoteOwnScalar(value) {
+  const trimmed = value.trim();
+  if (trimmed.length < 2 || !trimmed.startsWith('"') || !trimmed.endsWith('"')) return unquoteScalar(value);
+  return trimmed
+    .slice(1, -1)
+    .replace(/\\(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|[\s\S])/g, (match, escape) =>
+      escape.length === 1
+        ? (ESCAPE_CHARACTERS.get(escape) ?? match)
+        : String.fromCodePoint(Number.parseInt(escape.slice(1), 16)),
+    );
 }
 
 /**
@@ -211,7 +265,8 @@ function slugify(text) {
 
 /**
  * The front-matter fields of an item file, read back the way this renderer writes
- * them, so a recurrence is recognised by its title and area.
+ * them — quoting and escapes reversed — so a recurrence is recognised by the title
+ * and area that were filed, not by their escaped form.
  * @param {string} text
  * @returns {Record<string, string>}
  */
@@ -224,7 +279,7 @@ function readFrontMatter(text) {
   for (const line of text.slice(4, end).split("\n")) {
     const at = line.indexOf(":");
     if (at === -1) continue;
-    fields[line.slice(0, at).trim()] = unquoteScalar(line.slice(at + 1));
+    fields[line.slice(0, at).trim()] = unquoteOwnScalar(line.slice(at + 1));
   }
   return fields;
 }

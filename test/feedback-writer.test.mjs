@@ -290,6 +290,40 @@ describe("fileFeedback", () => {
     });
   });
 
+  it("files an item whose title and area hold a quote or a backslash once, appending to the same item", async () => {
+    const destination = await createDestination();
+    const item = createItem({ title: 'error "EPERM" on write at C:\\src\\lib', area: 'review "code"' });
+
+    const first = await fileFeedback(item, destination);
+    const second = await fileFeedback(item, destination);
+
+    assert.deepEqual(await itemFiles(destination.path), [
+      "2026-05-01-review-code-error-eperm-on-write-at-c-src-lib.md",
+    ]);
+    assert.equal(second.path, first.path);
+    assert.equal(second.created, false);
+    const text = await readFile(first.path, "utf8");
+    const fields = parseYaml(text.slice(4, text.indexOf("\n---", 4)));
+    assert.equal(fields.title, 'error "EPERM" on write at C:\\src\\lib');
+    assert.equal(fields.area, 'review "code"');
+    assert.equal(text.match(/filed again/g)?.length, 1);
+  });
+
+  it("escapes a line break in a title so the front matter parses as YAML and a repeat filing appends", async () => {
+    const destination = await createDestination();
+    const item = createItem({ title: "two\nlines" });
+
+    const first = await fileFeedback(item, destination);
+    const second = await fileFeedback(item, destination);
+
+    const text = await readFile(first.path, "utf8");
+    const fields = parseYaml(text.slice(4, text.indexOf("\n---", 4)));
+    assert.equal(fields.title, "two\nlines");
+    assert.deepEqual(await itemFiles(destination.path), ["2026-05-01-feedback-two-lines.md"]);
+    assert.equal(second.created, false);
+    assert.equal(text.match(/filed again/g)?.length, 1);
+  });
+
   it("refuses to record a recurrence in an item with no Evidence section and leaves it as it was", async () => {
     const destination = await createDestination();
     const existing = join(destination.path, "2026-05-01-feedback-an-item-without-evidence.md");

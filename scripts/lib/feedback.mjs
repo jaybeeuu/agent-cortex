@@ -148,8 +148,11 @@ export async function resolveDestination(env = process.env, homeDir = homedir())
 // ─── The renderer ─────────────────────────────────────────────────────────────
 
 /**
- * A front-matter scalar, quoted when the value would otherwise be read as
- * structure (a colon, a comment marker) or as another type.
+ * A caller-supplied front-matter scalar, always double-quoted so a value that holds
+ * a colon, a comment marker or a leading indicator character is read as a string
+ * rather than as structure. `title`, `source` and `area` are caller text and go
+ * through this. `date` is generated and `severity` is one of a closed set, so
+ * neither can carry one.
  * @param {string} value
  * @returns {string}
  */
@@ -167,8 +170,8 @@ export function renderItem(item) {
     "---",
     `title: ${quoteScalar(item.title)}`,
     `date: ${item.date}`,
-    `source: ${item.source}`,
-    `area: ${item.area}`,
+    `source: ${quoteScalar(item.source)}`,
+    `area: ${quoteScalar(item.area)}`,
     `severity: ${item.severity}`,
     "---",
     "",

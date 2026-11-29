@@ -12,9 +12,10 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { cp, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parse as parseYaml } from "yaml";
 
 import { createTempRoot } from "./helpers/temp-root.mjs";
 import { resolveDestination, fileFeedback } from "../scripts/lib/feedback.mjs";
@@ -256,6 +257,71 @@ describe("fileFeedback", () => {
     assert.deepEqual(await itemFiles(destination.path), []);
   });
 
+  it("files two items when one title arrives under two areas", async () => {
+    const destination = await createDestination();
+
+    const alpha = await fileFeedback(createItem({ area: "alpha" }), destination);
+    const beta = await fileFeedback(createItem({ area: "beta" }), destination);
+
+    assert.deepEqual(await itemFiles(destination.path), [
+      "2026-05-01-alpha-a-skill-names-a-document-the-install-does-not-ship.md",
+      "2026-05-01-beta-a-skill-names-a-document-the-install-does-not-ship.md",
+    ]);
+    assert.notEqual(alpha.path, beta.path);
+    assert.equal(beta.created, true);
+    assert.equal(frontMatter(await readFile(alpha.path, "utf8")).area, "alpha");
+    assert.equal(frontMatter(await readFile(beta.path, "utf8")).area, "beta");
+  });
+
+  it("renders a source and an area that hold a colon so the front matter parses as YAML", async () => {
+    const destination = await createDestination();
+    const item = createItem({ source: "plan skill: step 2", area: "review: code" });
+
+    const result = await fileFeedback(item, destination);
+
+    const text = await readFile(result.path, "utf8");
+    const fields = parseYaml(text.slice(4, text.indexOf("\n---", 4)));
+    assert.deepEqual(fields, {
+      title: item.title,
+      date: item.date,
+      source: "plan skill: step 2",
+      area: "review: code",
+      severity: item.severity,
+    });
+  });
+
+  it("refuses to record a recurrence in an item with no Evidence section and leaves it as it was", async () => {
+    const destination = await createDestination();
+    const existing = join(destination.path, "2026-05-01-feedback-an-item-without-evidence.md");
+    const text = [
+      "---",
+      'title: "An item without an Evidence section"',
+      "date: 2026-05-01T10:00:00Z",
+      "source: cli",
+      "area: feedback",
+      "severity: medium",
+      "---",
+      "",
+      "## What happened",
+      "",
+      "The read failed.",
+      "",
+      "## Proposed change",
+      "",
+      "Name it.",
+      "",
+    ].join("\n");
+    await writeFile(existing, text);
+
+    await assert.rejects(
+      fileFeedback(createItem({ title: "An item without an Evidence section", date: "2026-06-02T09:30:00Z" }), destination),
+      /no "## Evidence" section/,
+    );
+
+    assert.deepEqual(await itemFiles(destination.path), ["2026-05-01-feedback-an-item-without-evidence.md"]);
+    assert.equal(await readFile(existing, "utf8"), text);
+  });
+
   it("files an item when no network module resolves and no network function exists", async () => {
     const destination = await createDestination();
 
@@ -417,6 +483,68 @@ describe("ctx feedback", () => {
     assert.notEqual(result.exitCode, 0);
     assert.ok(result.stderr.includes(filePath), `the refusal names the path: ${result.stderr}`);
     assert.deepEqual(await itemFiles(join(home, ".agent-cortex", "feedback")), []);
+  });
+
+  it("exits non-zero, naming the path, when the destination directory is not writable", async (t) => {
+    if (process.getuid?.() === 0) return t.skip("a privileged user writes into a directory with mode 0555");
+    const { env } = await createHome();
+    const destination = await tempRoot.createWorkspace();
+    await chmod(destination, 0o555);
+
+    try {
+      const result = await runCli(["feedback", "## What happened\n\nIt broke."], {
+        env: { ...env, AGENT_CORTEX_FEEDBACK_DEST: `dir:${destination}` },
+      });
+
+      assert.notEqual(result.exitCode, 0);
+      assert.ok(result.stderr.includes(destination), `the refusal names the path it cannot write: ${result.stderr}`);
+      assert.match(result.stderr, /EACCES|EPERM/);
+      assert.deepEqual(await itemFiles(destination), []);
+    } finally {
+      await chmod(destination, 0o755);
+    }
+  });
+
+  it("exits non-zero, naming the config path, when the config file is a directory that cannot be read", async () => {
+    const { home, env } = await createHome();
+    const configPath = join(home, ".agent-cortex", "feedback.json");
+    await mkdir(configPath, { recursive: true });
+
+    const result = await runCli(["feedback", "## What happened\n\nIt broke."], { env });
+
+    assert.notEqual(result.exitCode, 0);
+    assert.ok(result.stderr.includes(configPath), `the refusal names the config path: ${result.stderr}`);
+    const filed = (await readdir(home, { recursive: true })).filter((name) => name.endsWith(".md"));
+    assert.deepEqual(filed, []);
+  });
+
+  it("defaults area to general, severity to low and source to cli", async () => {
+    const { env } = await createHome();
+    const destination = await tempRoot.createWorkspace();
+
+    const result = await runCli(["feedback", "## What happened\n\nIt broke."], {
+      env: { ...env, AGENT_CORTEX_FEEDBACK_DEST: `dir:${destination}` },
+    });
+
+    assert.equal(result.exitCode, 0, result.stderr);
+    const [name] = await itemFiles(destination);
+    const fields = frontMatter(await readFile(join(destination, name), "utf8"));
+    assert.equal(fields.area, "general");
+    assert.equal(fields.severity, "low");
+    assert.equal(fields.source, "cli");
+  });
+
+  it("exits non-zero and writes nothing when an option is unknown", async () => {
+    const { env } = await createHome();
+    const destination = await tempRoot.createWorkspace();
+
+    const result = await runCli(["feedback", "--bogus", "x", "## What happened\n\nIt broke."], {
+      env: { ...env, AGENT_CORTEX_FEEDBACK_DEST: `dir:${destination}` },
+    });
+
+    assert.notEqual(result.exitCode, 0);
+    assert.match(result.stderr, /Unknown option "--bogus"/);
+    assert.deepEqual(await itemFiles(destination), []);
   });
 
   it("refuses an unknown severity before writing", async () => {

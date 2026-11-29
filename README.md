@@ -831,3 +831,28 @@ rather than truncated.
 
 Exit `0` means a write or a listing succeeded, `2` a refusal the command explains, and `1` an
 invocation it cannot parse.
+
+## Filing feedback (`agent-cortex feedback`)
+
+`agent-cortex feedback "<message>"` — also `ctx feedback` — files one finding as one local markdown
+item and prints the path it wrote. It is the only writer of that format, and it writes files only:
+no path in the command reaches the network, so nothing is published.
+
+```sh
+ctx feedback "scope add forgets the name of the directory it was given" --area scope --severity low
+ctx feedback --area feedback --dry-run "$(cat note.md)"   # render, write nothing
+```
+
+The destination resolves first match wins: `AGENT_CORTEX_FEEDBACK_DEST`, then
+`~/.agent-cortex/feedback.json` holding `{ "dest": "dir:<path>" }`, then the default
+`~/.agent-cortex/feedback/`. `--dir <path>` applies to one run. A value that cannot be understood
+refuses the run and writes nothing, so a typo never falls through to the default silently. An
+`issues:<owner>/<name>` destination is refused by name: an issue is a published record.
+
+A second filing with the same `area` and `title` appends one dated evidence line to the existing
+item instead of creating a second file. Each front-matter value is written as a YAML double-quoted
+scalar, and the writer unquotes exactly the set it quotes, so a title holding a colon, a quote, a
+backslash or a line break reads back as the text that was filed.
+
+Exit `0` means an item was written or rendered, `2` a refusal such as a refused destination or a
+malformed config file, and `1` an invocation or write failure the command explains.

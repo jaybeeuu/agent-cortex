@@ -40,11 +40,14 @@
 //
 // `transcripts` is false exactly when `sessions` is empty. `from` and `to` bound the stretch to
 // read inside that one file: the dispatch instant and the owning bead's newest write, clamped
-// forward to the file's own start. `stage` is null where a bead carries no `stage:*` label.
+// forward to the file's own start — the time a pi file's name carries, or the timestamp on a
+// claude transcript's first line, because Claude Code appends to the file while the session runs
+// and its modification time is therefore the session's end. `stage` is null where a bead carries
+// no `stage:*` label.
 // `repaired` is the stage a fix round repaired, and null when no fresh instance waits on it.
 
 import { execFile } from 'node:child_process';
-import { readdir, stat } from 'node:fs/promises';
+import { open, readdir, stat } from 'node:fs/promises';
 import { homedir as homeDirectory } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -410,9 +413,10 @@ function stringHash(value) {
 
 /**
  * The directory one harness files a cwd's sessions under. pi wraps the path in `--`, keeping
- * every character but the separators; claude munges every character that is not a letter or
- * digit to `-`, and appends a hash once the name passes 200 characters. Both are what the
- * harness itself writes, so a resolved directory is one that exists when the sessions do.
+ * every character but the separators and the `:` of a Windows drive; claude munges every
+ * character that is not a letter or digit to `-`, and appends a hash once the name passes 200
+ * characters. Both are what the harness itself writes, so a resolved directory is one that
+ * exists when the sessions do.
  * @param {object} input
  * @param {Harness} input.harness
  * @param {string} input.root
@@ -425,7 +429,7 @@ export function cwdDirectory({ harness, root, cwd }) {
     return join(root, slug.length <= CLAUDE_SLUG_LIMIT ? slug : `${slug.slice(0, CLAUDE_SLUG_LIMIT)}-${stringHash(cwd)}`);
   }
   const normalised = cwd.replaceAll('\\', '/').replace(/^\/+/, '').replace(/\/+$/, '');
-  return join(root, `--${normalised.replaceAll('/', '-')}--`);
+  return join(root, `--${normalised.replaceAll('/', '-').replaceAll(':', '-')}--`);
 }
 
 /**
@@ -458,8 +462,57 @@ async function sessionFiles(directory) {
   }
 }
 
+/** How much of a session file is read to reach its first line. One JSON record is shorter. */
+const FIRST_LINE_LIMIT = 64 * 1024;
+
 /**
- * When a session file started: its name on pi, its modification time on claude.
+ * The first line of a session file, trimmed, or null when the file cannot be read.
+ * @param {string} path
+ * @returns {Promise<string | null>}
+ */
+async function firstLine(path) {
+  let handle;
+  try {
+    handle = await open(path, 'r');
+    const buffer = Buffer.alloc(FIRST_LINE_LIMIT);
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+    const head = buffer.subarray(0, bytesRead);
+    const newline = head.indexOf(0x0a);
+    return head.subarray(0, newline === -1 ? head.length : newline).toString('utf8').trim();
+  } catch {
+    return null;
+  } finally {
+    if (handle !== undefined) await handle.close();
+  }
+}
+
+/**
+ * The start time a claude transcript carries on its first line. Claude Code appends to the file
+ * while the session runs, so the file's modification time is the session's *end*; the first
+ * record it holds carries the earliest timestamp it recorded.
+ * @param {string} path
+ * @returns {Promise<string | null>}
+ */
+async function transcriptStartedAt(path) {
+  const line = await firstLine(path);
+  if (line === null || line === '') return null;
+  /** @type {unknown} */
+  let record;
+  try {
+    record = JSON.parse(line);
+  } catch {
+    return null;
+  }
+  if (record === null || typeof record !== 'object') return null;
+  const timestamp = /** @type {{ timestamp?: unknown }} */ (record).timestamp;
+  if (typeof timestamp !== 'string') return null;
+  const at = Date.parse(timestamp);
+  return Number.isNaN(at) ? null : new Date(at).toISOString();
+}
+
+/**
+ * When a session file started: the time its name carries on pi, the timestamp its first record
+ * carries on claude, and the file's own modification time when neither can be read.
  * @param {object} input
  * @param {string} input.path
  * @param {Harness} input.harness
@@ -468,6 +521,8 @@ async function sessionFiles(directory) {
 async function startedAt({ path, harness }) {
   const name = path.slice(path.lastIndexOf('/') + 1);
   if (LAYOUTS[harness].nameTimestamp) return parseSessionStart(name);
+  const carried = await transcriptStartedAt(path);
+  if (carried !== null) return carried;
   try {
     return (await stat(path)).mtime.toISOString();
   } catch {
@@ -494,11 +549,12 @@ async function sessionsFor({ dispatch, beadId, windowTo, harnesses, roots }) {
   for (const harness of harnesses) {
     const directory = cwdDirectory({ harness, root: roots[harness], cwd: dispatch.cwd });
     for (const path of await sessionFiles(directory)) {
-      const name = path.slice(path.lastIndexOf('/') + 1);
       const started = await startedAt({ path, harness });
       const at = started ?? dispatch.at;
 
-      const named = reference !== '' && name.includes(reference);
+      // Match the whole path, not the basename: a reference written as a path, as a basename, or
+      // as a basename with its `.jsonl` suffix dropped all name the same file.
+      const named = reference !== '' && path.includes(reference);
       const inWindow = reference === '' && at >= dispatch.at && at <= windowTo;
       if (!named && !inWindow) continue;
 

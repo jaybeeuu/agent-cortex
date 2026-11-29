@@ -117,17 +117,17 @@ function dispatchRecord({ at, worker = 'worker-1', kind = 'stage', cwd = WORK_CW
 }
 
 /**
- * Write an empty session transcript into a fixture store, so the resolver has real files to
- * find. A store whose file names carry no start time gets one written, so the case does not
- * depend on when the suite runs.
- * @param {{ root: string, harness: 'pi' | 'claude', name: string, startedAt?: string }} input
+ * Write a session transcript into a fixture store, so the resolver has real files to find. The
+ * record a store writes on a file's first line is `firstLine`, its last write is `startedAt`,
+ * so neither the case's start time nor its window depends on when the suite runs.
+ * @param {{ root: string, harness: 'pi' | 'claude', name: string, startedAt?: string, firstLine?: object }} input
  * @returns {Promise<string>}
  */
-async function writeSession({ root, harness, name, startedAt }) {
+async function writeSession({ root, harness, name, startedAt, firstLine }) {
   const directory = cwdDirectory({ harness, root, cwd: WORK_CWD });
   await mkdir(directory, { recursive: true });
   const path = join(directory, name);
-  await writeFile(path, '');
+  await writeFile(path, firstLine === undefined ? '' : `${JSON.stringify(firstLine)}\n`);
   if (startedAt !== undefined) await utimes(path, new Date(startedAt), new Date(startedAt));
   return path;
 }
@@ -249,6 +249,123 @@ describe('sessions', () => {
     assert.deepEqual(
       model.evidence.sessions.map((session) => session.path),
       [named],
+    );
+  });
+
+  it('starts a claude session at the timestamp its first record carries, not its last write', async () => {
+    const workspace = await tempRoot.createWorkspace();
+    const root = join(workspace, 'claude-projects');
+    const path = await writeSession({
+      root,
+      harness: 'claude',
+      name: '10b4ccef-92c9-44c7-9b8e-81942a6741a2.jsonl',
+      firstLine: { type: 'queue-operation', operation: 'enqueue', timestamp: '2026-11-29T21:38:00.000Z' },
+      startedAt: '2026-11-29T21:44:00.000Z',
+    });
+
+    const model = await evidence({
+      children: [
+        createBead({
+          id: 'agnt-ctx-code',
+          labels: ['stage:code'],
+          updated_at: '2026-11-29T21:50:00.000Z',
+          notes: dispatchRecord({ at: '2026-11-29T21:37:00.000Z' }),
+        }),
+      ],
+      argv: ['--claude-sessions', root],
+    });
+
+    assert.deepEqual(
+      model.evidence.sessions.map((session) => [session.path, session.startedAt, session.from, session.to]),
+      [[path, '2026-11-29T21:38:00.000Z', '2026-11-29T21:38:00.000Z', '2026-11-29T21:50:00.000Z']],
+    );
+  });
+
+  it('keeps a claude transcript whose last write is later than the owning bead', async () => {
+    const workspace = await tempRoot.createWorkspace();
+    const root = join(workspace, 'claude-projects');
+    const path = await writeSession({
+      root,
+      harness: 'claude',
+      name: 'b1d5e5c0-session.jsonl',
+      firstLine: { type: 'queue-operation', operation: 'enqueue', timestamp: '2026-11-29T21:38:00.000Z' },
+      startedAt: '2026-11-29T21:55:00.000Z',
+    });
+
+    const model = await evidence({
+      children: [
+        createBead({
+          id: 'agnt-ctx-code',
+          labels: ['stage:code'],
+          updated_at: '2026-11-29T21:50:00.000Z',
+          notes: dispatchRecord({ at: '2026-11-29T21:37:00.000Z' }),
+        }),
+      ],
+      argv: ['--claude-sessions', root],
+    });
+
+    assert.equal(model.evidence.transcripts, true);
+    assert.deepEqual(
+      model.evidence.sessions.map((session) => session.path),
+      [path],
+    );
+  });
+
+  it('resolves a session reference written as a path, or without its .jsonl suffix', async () => {
+    const workspace = await tempRoot.createWorkspace();
+    const root = join(workspace, 'claude-projects');
+    const path = await writeSession({
+      root,
+      harness: 'claude',
+      name: '2026-11-29T21-38-00-000Z_abc-session.jsonl',
+      firstLine: { type: 'queue-operation', operation: 'enqueue', timestamp: '2026-11-29T21:38:00.000Z' },
+      startedAt: '2026-11-29T21:44:00.000Z',
+    });
+    /** The dispatch record naming the transcript in one of the shapes a worker may write. @param {string} session */
+    const dispatchedTo = (session) => [
+      createBead({
+        id: 'agnt-ctx-code',
+        labels: ['stage:code'],
+        updated_at: '2026-11-29T21:50:00.000Z',
+        notes: dispatchRecord({ at: '2026-11-29T21:37:00.000Z', session }),
+      }),
+    ];
+
+    const byPath = await evidence({ children: dispatchedTo(path), argv: ['--claude-sessions', root] });
+    const byStem = await evidence({
+      children: dispatchedTo(path.slice(0, -'.jsonl'.length)),
+      argv: ['--claude-sessions', root],
+    });
+
+    assert.deepEqual(
+      [byPath.evidence.sessions.map((session) => session.path), byStem.evidence.sessions.map((session) => session.path)],
+      [[path], [path]],
+    );
+  });
+
+  it('finds a pi transcript filed under a Windows drive path', async () => {
+    const workspace = await tempRoot.createWorkspace();
+    const root = join(workspace, 'pi-sessions');
+    const directory = join(root, '--C--Users-me-src-app--');
+    await mkdir(directory, { recursive: true });
+    const path = join(directory, '2026-11-29T21-38-00-000Z_session-1.jsonl');
+    await writeFile(path, '');
+
+    const model = await evidence({
+      children: [
+        createBead({
+          id: 'agnt-ctx-code',
+          labels: ['stage:code'],
+          updated_at: '2026-11-29T21:50:00.000Z',
+          notes: dispatchRecord({ at: '2026-11-29T21:37:00.000Z', cwd: 'C:\\Users\\me\\src\\app' }),
+        }),
+      ],
+      argv: ['--pi-sessions', root],
+    });
+
+    assert.deepEqual(
+      model.evidence.sessions.map((session) => session.path),
+      [path],
     );
   });
 

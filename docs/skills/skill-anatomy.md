@@ -57,6 +57,18 @@ Every skill must include:
 2. `## Workflow` (numbered steps)
 3. `## Verification checklist` (`- [ ]` items)
 
+### Reference skills
+
+A skill whose body **is** reference — definitions, rules and levers consulted on demand rather than
+a procedure carried out in order — omits `## Workflow` and groups its body into purpose-named
+sections instead. It keeps `## When to use` and `## Verification checklist`, because both still
+carry a decision: when the material is worth loading, and how a reader confirms they applied it.
+`writing-for-agents`, `review-defects` and `prioritise` are the worked examples.
+
+A numbered workflow invented for such a skill is worse than none: it implies an order the material
+does not have, and a reader follows the wrong branch of it. An entry-point skill that only names
+another skill it loads omits both `## Workflow` and the checklist — `grill-me` is the worked example.
+
 ## Optional sections
 
 For each optional section, define **what it is**, include an **example snippet**, and state **when to include** and **when to omit**.

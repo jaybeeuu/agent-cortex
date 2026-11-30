@@ -1,6 +1,6 @@
 ---
 name: writing-for-agents
-description: "Defines how to write any document an agent consumes — a skill, the always-loaded instructions file, a doc reached by a pointer. Use when creating or editing a SKILL.md, AGENTS.md, CLAUDE.md or a reference doc an agent reads, or when you ask \"will the agent actually read this?\"."
+description: "Reference for writing any document an agent reads: context pointers, hierarchy, completion criteria, pruning. Use when you write or edit a SKILL.md, AGENTS.md or a doc an agent reads."
 ---
 
 # Writing for agents

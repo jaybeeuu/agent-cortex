@@ -9,8 +9,10 @@ evidence helper's four-signal gate and its `clean` verdict, the eight improvemen
 upstream seven plus **review load**, which carries the implementation-vs-review rule as a category of
 its own), the fixed four-part findings block, the rank rule as a count over the evidence, the reading
 budget, and the handoff to `feedback` that files every finding. The skill sets
-`disable-model-invocation` and names the evidence helper by path, so it carries no harness-specific
-tool name.
+`disable-model-invocation`, because a retro is deliberation about the tooling and runs when a chore
+or a person asks for it, never because a task half-matched its description; a playbook that needs it
+reads the file by path. It names the evidence helper by path, so no harness-specific tool name
+reaches the install.
 
 `skills/productivity/writing-for-agents` ships as reference: context pointers, the two loads, the
 information hierarchy, completion criteria, splitting, leading words and pruning, with a verification

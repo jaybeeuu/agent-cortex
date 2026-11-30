@@ -1,6 +1,6 @@
 ---
 name: retro
-description: "Turns one finished feature's evidence into ranked improvements to the environment the agent ran in. Use when a feature cost more than it should have — fix rounds, rejections, blocked stages or wasted dispatches — or when you say \"retro this feature\", \"why did that go badly\", or \"what should we change\"."
+description: "Proposes ranked improvements to the agent environment from one finished feature's evidence. Use when a feature cost too much — \"retro this feature\", \"why did that go badly\"."
 disable-model-invocation: true
 ---
 
@@ -15,15 +15,18 @@ door: the feedback skill files it, or nothing files it.
 ## When to use
 
 - A feature cost more than it should have: fix rounds, rejections, blocked stages, wasted dispatches.
-- The pipeline's retro chore reports a gate verdict of `owed`.
+- The pipeline's retro chore is running, and it reads this file by path.
 - You say "retro this feature", "why did that go badly", or "what should we change".
+
+This skill is hidden from model routing on purpose. A retro is deliberation about the tooling, so it
+runs when a chore or a person asks for it, never because a task half-matched its description. A
+playbook that needs it reads this file by path, which needs no routing.
 
 ## When NOT to use
 
 - The finding is a bug in the work at hand. It is a note on that bead, and it travels with the work.
 - You want counts of which defect classes recur across a project. That is `review-report`.
 - You want to apply a class to a rejection you are making now. That is `review-defects`.
-
 ## Workflow
 
 1. Run the evidence helper for the feature:
@@ -32,10 +35,12 @@ door: the feedback skill files it, or nothing files it.
    node {{PATH:skills/review/retro/scripts/evidence.mjs}} <feature-id>
    ```
 
-   It prints one JSON object and decides nothing: the session files to read with their time
-   ranges, the children with their stages and statuses, the `defect:*` labels, the `stage:fix`
-   children, the blocked and re-dispatched stages, and the gate verdict with every signal it
-   checked. It reads beads only.
+   It prints one JSON object. It reads the beads and the session store, so it can name each
+   transcript with the stretch to read, and it computes the gate verdict. It does not summarise and
+   it does not judge findings: the session files with their time ranges, the children with their
+   stages and statuses, the `defect:*` labels, the `fixRounds` (`id` and the stage each `repaired`,
+   `null` when no fresh instance waits), the blocked and re-dispatched stages, and the gate verdict
+   with every signal it checked.
 
 2. Read the gate verdict in `gate.verdict`. On `clean`, report "clean run, skipped", name the four
    signals it checked (`defect-labels`, `fix-rounds`, `blocked-stages`, `re-dispatched-stages`) and
@@ -57,7 +62,9 @@ door: the feedback skill files it, or nothing files it.
    request or an issue yourself. With no destination configured, say so and file nothing.
 
 7. When the pipeline runs this skill as its retro chore, write the block into that chore's trail
-   entry and stop there. No separate document is created, because the block is the artefact.
+   entry and stop there. No separate document is created, because the block is the artefact. The
+   chore's playbook reaches this file by path; the skill's own hiding from model routing never
+   prevents that.
 
 ### The reading budget
 
@@ -150,8 +157,6 @@ categories above give them.
 ## See Also
 
 - [feedback](../feedback/SKILL.md) — files one finding and owns the destination; the retro never files.
-- [review-report](../review-report/SKILL.md) — counts defect classes across features; this skill
-  analyses one feature's cost.
 - [review-defects](../review-defects/SKILL.md) — the class vocabulary a rejection carries.
 - [writing-for-agents](../../productivity/writing-for-agents/SKILL.md) — the style every edit to an
   agent-consumed document follows.

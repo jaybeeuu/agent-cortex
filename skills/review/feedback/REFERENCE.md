@@ -60,8 +60,8 @@ different finding, change the title: a new title is a new item.
 ---
 title: "A skill names a document the install does not ship"
 date: 2026-05-01T10:00:00Z
-source: ralph worker, code stage
-area: feedback
+source: "ralph worker, code stage"
+area: "feedback"
 severity: medium
 ---
 

@@ -73,7 +73,7 @@ description: Defines this project's coding style, conventions, and architectural
 - [tdd](../../engineering/tdd/SKILL.md) — the red-green loop that drives the code being named.
 - [style-tests](../style-tests/SKILL.md) — assertion, mock, and test-data conventions, which these rules leave out.
 - [grill-with-docs](../../engineering/grill-with-docs/SKILL.md) — the ubiquitous language that names and boundaries should follow.
-- [review-security](../../review/review-security/SKILL.md) — run before committing, for leaked secrets these rules cannot catch.
+- [scan-secrets](../../engineering/scan-secrets/SKILL.md) — run before committing, for leaked secrets these rules cannot catch.
 
 ## Examples
 
@@ -93,4 +93,4 @@ scoping) and the stateful-object-vs-factory pair.
 - [ ] Stateful modules with methods are classes using `#private` fields, not factory closures
 - [ ] Functions are commands (mutate, return nothing) or queries (pure, return a value) — never both
 - [ ] Tests and docs updated where behaviour changed
-- [ ] Staged changes scanned with `review-security` before committing
+- [ ] Staged changes scanned with `scan-secrets` before committing

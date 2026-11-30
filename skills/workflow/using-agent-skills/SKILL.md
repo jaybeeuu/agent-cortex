@@ -39,7 +39,7 @@ Task arrives
     │   ├── Designing an interface? ───────→ design-an-interface
     │   └── Need style conventions? ───────→ style-code
     ├── Reviewing code? ───────────────────→ style-code
-    │   ├── Security concerns? ────────────→ review-security
+    │   ├── Security concerns? ────────────→ scan-secrets
     │   └── Reviewing tests? ──────────────→ style-tests
     ├── Writing tests? ────────────────────→ style-tests
     ├── Writing docs? ─────────────────────→ style-documentation
@@ -107,11 +107,11 @@ For a complete feature, the typical skill sequence is:
 7. `implement-task` → Own the criteria, the scope, and the proof
 8. `tdd` → Prove each slice works
 9. `style-code` → Review before merge
-10. `review-security` → Check for secrets
+10. `scan-secrets` → Check for secrets
 11. `git-workflow` → Clean commit history
 
 Not every task needs every skill. A bug fix might only need: `implement-task` → `tdd` →
-`style-code` → `review-security`.
+`style-code` → `scan-secrets`.
 
 Routing boundary: `implement-task` owns the request — its criteria, its scope, its evidence. `tdd`
 owns the loop inside one criterion, and answers "how do I prove this behaviour" once the task is

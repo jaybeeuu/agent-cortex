@@ -53,12 +53,12 @@ Verify the final document against the verification checklist below before finish
 
 - [refactor-skill](../../review/refactor-skill/SKILL.md) — load when upgrading an existing skill rather than authoring a new one.
 - [style-code](../../style/style-code/SKILL.md) — load when the skill ships code examples or bundled scripts.
-- [review-security](../../review/review-security/SKILL.md) — run before committing, so examples carry no leaked credentials.
+- [scan-secrets](../../engineering/scan-secrets/SKILL.md) — run before committing, so examples carry no leaked credentials.
 
 ## Examples
 
 Input: "Write a skill that scans git diffs for secrets"
-Output: A new `skills/review-security/SKILL.md` with front matter, When to use, Workflow, and Verification checklist following the anatomy template.
+Output: A new `skills/<group>/scan-secrets/SKILL.md` with front matter, When to use, Workflow, and Verification checklist following the anatomy template.
 
 ## Verification checklist
 

@@ -79,7 +79,7 @@ See [REFERENCE.md](REFERENCE.md) for templates, examples, and detailed section g
 - [style-documentation](../../style/style-documentation/SKILL.md) — what and whether to document, applied to the pages being audited.
 - [style-comms](../../style/style-comms/SKILL.md) — tone and concision for the prose being edited.
 - [refactor-skill](../refactor-skill/SKILL.md) — load when the drift is inside a SKILL.md instead of docs/.
-- [review-security](../review-security/SKILL.md) — run before committing, so audited examples carry no leaked credentials.
+- [scan-secrets](../../engineering/scan-secrets/SKILL.md) — run before committing, so audited examples carry no leaked credentials.
 
 ## Examples
 
@@ -98,4 +98,4 @@ Findings:
 - [ ] AGENTS.md under 100 lines; detail pushed to scoped files or `docs/`
 - [ ] Commands listed in AGENTS.md verified runnable (build, test, lint)
 - [ ] Content passes the "code alone cannot answer this" test — nothing restated or duplicated
-- [ ] Changes scanned with `review-security` before committing
+- [ ] Changes scanned with `scan-secrets` before committing

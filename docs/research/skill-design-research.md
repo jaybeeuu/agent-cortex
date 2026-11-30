@@ -86,7 +86,7 @@ Candidates to split immediately: `run-beads`, `style-code`, `tdd`, `ralph`.
 
 **Evidence**: The "26 Principles" paper (Bsharat et al., arXiv:2312.16171, VILA Lab 2024) tested 26 prompting principles on GPT-3.5/4 and LLaMA, finding an average **57.7% quality improvement** on GPT-4. Direct command framing (Principle 16) and specificity (Principle 5) had the largest gains on large models. Anthropic explicitly: *"treat the model as a brilliant but new employee who lacks context on your norms"* — this framing implies 2nd-person imperative.
 
-**Current state**: agent-cortex mixes voices. Some skills are tight and imperative (`review-security`); others narrate what the skill *will* do rather than commanding the agent to do it.
+**Current state**: agent-cortex mixes voices. Some skills are tight and imperative (`scan-secrets`); others narrate what the skill *will* do rather than commanding the agent to do it.
 
 **Recommendation**:
 - Skill body: imperative, 2nd person. "Run `gitleaks protect --staged`", not "The skill runs gitleaks."
@@ -111,7 +111,7 @@ The "26 Principles" paper lists "affirmative instructions, no 'don't'" as Princi
 |---|---|
 | "Do not work a HITL bead" | "Inform the user it requires human action and stop" |
 | "Never use relative paths" | "Use absolute paths — agents may change CWD mid-session" |
-| "Don't commit without scanning" | "Always run `review-security` before committing" |
+| "Don't commit without scanning" | "Always run `scan-secrets` before committing" |
 
 Reserve "do not" for hard correctness/safety constraints that genuinely need an explicit backstop. For stylistic preferences, positive framing only.
 
@@ -137,7 +137,7 @@ Do **not** write paragraphs of rationale. One sentence is enough; the model gene
 
 **Evidence**: Chain-of-Thought (Wei et al., NeurIPS 2022): *"prompting a 540B-parameter language model with just 8 chain-of-thought exemplars achieves state-of-the-art accuracy on GSM8K, surpassing even fine-tuned GPT-3."* Anthropic: *"A few well-crafted examples can dramatically improve accuracy and consistency."* Recommendation: 3–5 examples, wrapped in `<example>` tags, covering diverse cases. APE (Zhou et al., ICLR 2023, arXiv:2211.01910) found example-seeded instructions outperformed hand-written instructions on 19/24 tasks. Selective Annotation (Su et al., arXiv:2209.01975) showed *diverse* examples give a 12.9% relative gain over random ones.
 
-**Current state**: most agent-cortex skills have no worked examples. `run-beads` has a `---REPORT---` output template; `review-security` shows exact commands. These are the strongest skills.
+**Current state**: most agent-cortex skills have no worked examples. `run-beads` has a `---REPORT---` output template; `scan-secrets` shows exact commands. These are the strongest skills.
 
 **Recommendation**: For each skill, identify what the agent produces as output and include 1 complete worked example. For CLI-heavy skills, show exact commands with substitution markers. For decision-heavy skills, add a decision table.
 
@@ -199,7 +199,7 @@ description: >
 
 **Current state**: agent-cortex skills are largely self-contained monoliths. `ralph` calls `run-beads` but this is the only explicit cross-reference.
 
-**Recommendation**: Where a skill currently duplicates logic from another skill, replace the duplication with an explicit invocation: *"Run the `review-security` skill before committing."* Document the skill dependency graph informally in `AGENTS.md`.
+**Recommendation**: Where a skill currently duplicates logic from another skill, replace the duplication with an explicit invocation: *"Run the `scan-secrets` skill before committing."* Document the skill dependency graph informally in `AGENTS.md`.
 
 ---
 
@@ -260,7 +260,7 @@ These are patterns present in `mattpocock/skills` that have no equivalent here a
 ## 6. What We Do Well That mattpocock Doesn't
 
 1. **Richer plugin manifest** — MCP server declarations, richer metadata.
-2. **Bundled scripts** — `run-beads`, `create-task`, `review-security`, `record-idea` all include deterministic scripts that reduce regeneration of boilerplate. mattpocock has this for `diagnose` and `git-guardrails` only.
+2. **Bundled scripts** — `run-beads`, `create-task`, `scan-secrets`, `record-idea` all include deterministic scripts that reduce regeneration of boilerplate. mattpocock has this for `diagnose` and `git-guardrails` only.
 3. **Task tracking integration** — `bd` / beads integration is deeply embedded across skills; mattpocock uses GitHub Issues directly without an equivalent agent-native tracker.
 4. **HITL/AFK distinction** — explicitly modelled and surfaced in `run-beads`, `classify-bead`, etc. mattpocock's `to-issues` introduces the concept but doesn't enforce it system-wide.
 

@@ -20,7 +20,7 @@ node <run-pipeline-stage-scripts>/trail-entry.mjs \
 Evidence for a review stage: the security scan result and the review outcome.
 
 ## Instructions
-**First**, invoke the `review-security` skill and run the scan against the changes. If the
+**First**, invoke the `scan-secrets` skill and run the scan against the changes. If the
 verdict is FAIL, set `OUTCOME: BLOCKED` immediately and list each finding under
 `BLOCKING_ISSUES` — do not proceed with the quality review.
 

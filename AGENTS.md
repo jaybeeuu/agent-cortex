@@ -131,12 +131,18 @@ Generated automatically by changesets. Do not edit `CHANGELOG.md` manually.
   does not flag it either, because that check scans `SKILL.md` files only. `scripts/validate-agent-dir.mjs`
   is the worked example — it validates this repository's own composable `agents/` tree, and no
   install contains that tree, so it was never a portable skill.
-- Skill names use kebab-case and are grouped by prefix where related (e.g. `review-security`,
-  `review-code`; `style-code`, `style-comms`, `style-documentation`).
+- Skill names use kebab-case and are grouped by prefix where related (e.g. `review-defects`,
+  `review-report`; `style-code`, `style-comms`, `style-documentation`; `scan-secrets`).
+  A skill sits in the group that owns its trigger: the secret scan runs before a commit, so
+  `scan-secrets` lives under `engineering` even though a review stage also invokes it.
 - A skill that reads a document names it with a `{{PATH:...}}` token, never a repo-relative path:
   the token map's `docs/` entries are exactly the documents an install ships, and
   `test/installed-docs.test.mjs` fails when a rendered skill names a repository doc the install does
-  not contain.
+  not contain. A skill that runs a bundled script names it the same way, as
+  `{{PATH:skills/<group>/<name>/<file>}}`, and never searches the filesystem for it: the staged
+  install sits under a different root on every machine, so the authored path shape says nothing
+  about the resolved one. `test/rendered-paths-resolve.test.mjs` resolves each rendered row against
+  both staged installs, which is why `scan-secrets` reaches its installer without a `find`.
 
 ## Agent Conventions
 

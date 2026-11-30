@@ -223,7 +223,7 @@ const DEFAULT_WARN = (/** @type {string} */ msg) => console.warn(`[pi-installer]
 // was dropped that way once the skill shipped again.
 const LEGACY_ORPHAN_AGENTS = ["pipeline-worker"];
 /** @type {string[]} Skills an older render shipped under a name the root no longer has. */
-const LEGACY_ORPHAN_SKILLS = [];
+const LEGACY_ORPHAN_SKILLS = ["review/review-security"];
 
 // A path record some install flows leave in pi's user directory, listing the
 // copies they wrote there. It describes the same tree the sweep removes, so it

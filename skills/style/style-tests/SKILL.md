@@ -115,7 +115,7 @@ Worked examples for each rule are in `EXAMPLES.md` under _Test data_.
 - [tdd](../../engineering/tdd/SKILL.md) — the red-green loop these conventions serve; load it for slicing and cycle discipline.
 - [style-code](../style-code/SKILL.md) — naming and module-boundary rules for the code under test.
 - [plan](../../workflow/plan/SKILL.md) — load when test rows should gate implementation planning rather than code.
-- [review-security](../../review/review-security/SKILL.md) — run before committing, when fixtures risk carrying real credentials.
+- [scan-secrets](../../engineering/scan-secrets/SKILL.md) — run before committing, when fixtures risk carrying real credentials.
 
 ## Examples
 

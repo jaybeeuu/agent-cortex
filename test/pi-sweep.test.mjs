@@ -232,6 +232,28 @@ describe("sweepLegacyPiUserDirs — skills", () => {
     }
   });
 
+  // `review-security` was renamed out of a `review/` group the package root no
+  // longer has, so the root cannot name the copy the old installer rendered.
+  // LEGACY_ORPHAN_SKILLS is the only attribution left, and it matters more than
+  // a single leftover: the sweep records a finished migration and never runs
+  // again, so an unattributed copy stays in pi's user directory permanently.
+  it("removes the legacy review-security copy and the review group it empties, then records the migration", async () => {
+    const tree = await makeSweepTree();
+    try {
+      await writeFiles(tree.piUserDir, {
+        "skills/review/review-security/SKILL.md": "---\nname: review-security\n---\n\nBody.\n",
+      });
+
+      await sweepTree(tree);
+
+      assert.equal(await pathExists(tree.path("skills/review/review-security")), false, "orphaned copy removed");
+      assert.equal(await pathExists(tree.path("skills/review")), false, "the group dir it emptied goes with it");
+      assert.equal(await pathExists(tree.recordPath), true, "the migration is recorded");
+    } finally {
+      await tree.cleanup();
+    }
+  });
+
   it("removes the skill-group directories it empties, leaving the ones that still hold a user's skill", async () => {
     const tree = await makeSweepTree();
     try {

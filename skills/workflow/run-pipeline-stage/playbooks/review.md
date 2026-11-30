@@ -2,7 +2,7 @@
 
 ## Stage Instructions
 
-1. Invoke the `review-security` skill first.
+1. Invoke the `scan-secrets` skill first.
 2. If security verdict is FAIL:
    - set `OUTCOME: BLOCKED`,
    - include each finding under `BLOCKING_ISSUES`,

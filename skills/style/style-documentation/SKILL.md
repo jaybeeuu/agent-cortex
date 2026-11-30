@@ -52,7 +52,7 @@ description: Defines what to document, what to skip, and how to structure docume
 
 6. **Check tone and structure.** Invoke `style-comms` for guidance on tone, concision, and document structure. This skill governs *what* and *whether* to document; style-comms governs the *how*.
 
-7. **Scan for secrets.** Run `review-security` before committing to catch any credentials, tokens, or real values that leaked into examples or sample configs.
+7. **Scan for secrets.** Run `scan-secrets` before committing to catch any credentials, tokens, or real values that leaked into examples or sample configs.
 
 ## Red Flags
 
@@ -75,7 +75,7 @@ description: Defines what to document, what to skip, and how to structure docume
 - [maintain-agent-docs](../../review/maintain-agent-docs/SKILL.md) — load when auditing existing docs for drift rather than writing new pages.
 - [style-comms](../style-comms/SKILL.md) — tone, structure, and concision for the prose itself.
 - [style-code](../style-code/SKILL.md) — code-level conventions, including doc comments and examples.
-- [review-security](../../review/review-security/SKILL.md) — run before committing, so examples stay secret-free.
+- [scan-secrets](../../engineering/scan-secrets/SKILL.md) — run before committing, so examples stay secret-free.
 
 ## Examples
 
@@ -108,4 +108,4 @@ description: Defines what to document, what to skip, and how to structure docume
 - [ ] No speculative or aspirational content about undecided features
 - [ ] Uses the smallest viable change (existing doc → sentence → paragraph → section → new file)
 - [ ] Tone and structure checked against `style-comms`
-- [ ] Staged changes scanned with `review-security` for leaked secrets
+- [ ] Staged changes scanned with `scan-secrets` for leaked secrets

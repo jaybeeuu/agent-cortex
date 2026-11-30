@@ -1,0 +1,80 @@
+# Install-time harness forks
+
+This file is repository documentation only: it is not in the published `files` list, it has no
+`token-map.json` entry and no skill reads it, so it carries no `{{PATH:...}}` token and
+`test/installed-docs.test.mjs` never sees it.
+
+A **fork** is one authored text that renders a different mechanism on each harness. The
+`token-map.json` row holds the two values; the installer substitutes the token at install time;
+nothing downstream branches on the harness. Each section below records one fork: what it is, the
+value on each harness, the authored home, and why the fork exists instead of a single mechanism.
+
+Two forks are documented here, both extracted from `## Agent Conventions` in `AGENTS.md`. ralph's
+idle watch (`{{CAPABILITY:idle_watch}}`) is a third of the same shape, and its rationale stays in
+`AGENTS.md`.
+
+## The planner ↔ ralph peer channel
+
+**What the fork is.** The peer channel ships as skill text alone, forked at install time through
+`token-map.json`:
+
+| Token | pi | claude |
+|---|---|---|
+| `{{CAPABILITY:peer_send}}` | the `pi-peer` package's `peer_send` tool | the built-in `SendMessage` tool |
+| `{{CAPABILITY:peer_list}}` | the `pi-peer` package's `peer_list` tool | the built-in `ListAgents` tool |
+
+**Authored home.** The convention lives once in `skills/workflow/ralph/REFERENCE.md` and is
+cross-referenced from `plan`. Only its `### Transport` subsection differs per harness, while the
+message kinds and the acknowledgement rule stay byte-identical.
+`test/skill-transport-render.test.mjs` stages both installs and proves it.
+
+**Why the fork exists.** A consuming repository installs `@cryptolibertus/pi-peer` itself. It is
+never a `package.json` dependency of this package and never part of the bundled `pi.packages`
+closure, so no mechanism is shared and each harness supplies its own.
+
+Two editing rules follow from the byte-identical render:
+
+- A change to the acknowledgement rule, or to what a kind carries, goes in the shared text and
+  never into a per-harness `### Transport`. A rule that held on one harness only would break the
+  render.
+- A new kind goes in both places: its row in the shared `### Message kinds` table, and its
+  kind-to-intent row in `### Transport`. The intent is a `pi-peer` parameter with no Claude Code
+  counterpart. That table is plain text inside the forked subsection, so it renders identically on
+  both sides, and the shared table states no intent.
+
+`pi-peer`'s `peer_get` and `peer_await` have no Claude Code counterpart, so they are named only
+inside the harness-labelled `pi-peer` runbook. A null claude mapping would drop the token and leave
+the sentence broken.
+
+**Read the installed package.** The pi runbook states the installed package's own behaviour:
+`await` defaults true, and a send returns a `messageId`. Read the installed
+`@cryptolibertus/pi-peer` when you touch that text. The drift this convention was corrected for
+came from quoting an earlier version.
+
+## The post-merge watch
+
+**What the fork is.** The watch forks through the single row `{{CAPABILITY:post_merge_watch}}`:
+
+| Token | pi | claude |
+|---|---|---|
+| `{{CAPABILITY:post_merge_watch}}` | `post-merge-watch`, this package's own extension | the built-in `ScheduleWakeup` tool |
+
+The values differ in kind — an extension on one side, a tool on the other. So the surrounding prose
+describes only what both do (the session resumes, the check runs again, the verdict table is
+unchanged) and never a call shape.
+
+**Authored home.** `skills/workflow/run-pipeline-stage/playbooks/post-merge.md` is its one authored
+home. The stage instructions, the three verdicts and the escalation rule stay outside that section
+and byte-identical across renders. `test/post-merge-transport-render.test.mjs` stages both installs
+and proves it.
+
+**Why the fork exists.** A watcher is a property of the session. So the no-watcher fallback is
+plain prose in the same section: it survives both renders, and neither side is assumed to have the
+mechanism.
+
+**Why `ScheduleWakeup` and not `Monitor`.** The claude value is `ScheduleWakeup` because it is a
+self-paced re-prompt, while `Monitor` is an event watcher behind a feature flag that defaults off
+(`isEnabled(){return T("tengu_amber_sentinel",!1)}` in 2.1.294). A skill installed on an arbitrary
+machine cannot rely on a gated capability, so the row names the mechanism every session has.
+Re-check that flag before changing the row; do not promote `Monitor` on the strength of its presence
+in the binary.

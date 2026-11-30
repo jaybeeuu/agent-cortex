@@ -16,6 +16,26 @@ description: Defines what to document, what to skip, and how to structure docume
 - General writing tone, structure, and concision — use `style-comms` instead. This skill layers on top of it.
 - Writing API reference docs that describe how a function works — that belongs in code comments, not a doc.
 
+## Two layers
+
+A document has two readers, and it states both layers once, in the audience's order.
+
+| Layer | What it carries | Owner |
+|---|---|---|
+| Human interface | Orientation and decisions: why the code exists, what it does, the trade-offs behind it | `{{PATH:skills/style/style-comms/SKILL.md}}` |
+| Agent detail | The exact rule, invariant or step to follow, and the condition that triggers it | `{{PATH:skills/productivity/writing-for-agents/SKILL.md}}` |
+
+Write the human layer first, because it orients a reader who arrives with no context. The agent
+layer follows, where that reader finds the exact rule.
+
+`AGENTS.md` and a `SKILL.md` are layer 2 only. They load into an agent's context every session, so a
+human-facing sentence there buys no orientation and spends every turn's attention on prose no agent
+reads. Move the why into the document a human opens.
+
+This skill owns the split and layer 1's selection. Layer 2's mechanics — context pointers,
+information hierarchy, completion criteria, pruning — live in `writing-for-agents` and are not
+restated here.
+
 ## Philosophy / rationale
 
 - **The code is the documentation.** Written docs exist to capture what the code cannot communicate on its own. A reader who can read the code should not need the docs to understand *how* something works — only a brief orientation, *why* it works that way, what decisions shaped it, and how the pieces fit together at a high level.

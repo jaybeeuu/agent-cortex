@@ -10,6 +10,8 @@ description: Audits and updates AGENTS.md and docs/ to keep agent-consumed docum
 - After significant codebase changes — new tooling, renamed modules, changed workflows — leave agent instructions stale.
 - When agents produce poor results due to outdated or missing instructions.
 - Periodic maintenance, after a major release, or when onboarding a new repository to agent-assisted workflows.
+- A change touched `AGENTS.md` or `docs/`, or an agent followed an instruction that is no longer
+  true: this audit is the check that catches layer-2 drift.
 - Trigger phrases: "review AGENTS.md", "check the docs are current", "fix docs drift", "update the agent docs".
 
 ## When NOT to use
@@ -76,6 +78,8 @@ See [REFERENCE.md](REFERENCE.md) for templates, examples, and detailed section g
 
 ## See Also
 
+- [writing-for-agents](../../productivity/writing-for-agents/SKILL.md) — layer 2's mechanics:
+  pointers, hierarchy, completion criteria, pruning, applied to the text this audit changes.
 - [style-documentation](../../style/style-documentation/SKILL.md) — what and whether to document, applied to the pages being audited.
 - [style-comms](../../style/style-comms/SKILL.md) — tone and concision for the prose being edited.
 - [refactor-skill](../refactor-skill/SKILL.md) — load when the drift is inside a SKILL.md instead of docs/.

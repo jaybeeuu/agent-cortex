@@ -171,6 +171,8 @@ lands on what to do.
 
 ## See Also
 
+- [style-documentation](../../style/style-documentation/SKILL.md) — owns the layer split: which
+  document carries the human interface, and which carries the agent detail this skill writes.
 - [write-a-skill](../write-a-skill/SKILL.md) — the mechanics: frontmatter, invocation choice, router
   skills, when to split by invocation.
 - [refactor-skill](../../review/refactor-skill/SKILL.md) — applying these levers to an existing

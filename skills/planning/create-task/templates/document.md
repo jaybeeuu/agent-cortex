@@ -20,7 +20,12 @@ node <run-pipeline-stage-scripts>/trail-entry.mjs \
 Evidence for a document stage: the files updated and the stage commit.
 
 ## Instructions
-Invoke the `style-documentation` skill before making any documentation changes.
+Documentation has two layers, and this stage applies both. Route the stage through these skills:
+- `style-documentation` — what to document, and whether to document it at all. Invoke it first.
+- `style-comms` — the prose of the human layer: tone, structure, and concision.
+- `writing-for-agents` — any document an agent reads, `AGENTS.md` and skills above all.
+- `maintain-agent-docs` — run it when the change touched `AGENTS.md` or `docs/`; drift there is the
+  failure this stage exists to catch.
 
 Review the changes made and compare them against the existing documentation in the repository.
 
@@ -32,8 +37,8 @@ Review the changes made and compare them against the existing documentation in t
    - A constraint or trade-off exists that a future engineer needs to know
 4. If any of the above apply: update the most relevant existing doc. Only create a new file
    (`docs/decisions/<topic>.md`) if no suitable home exists.
-5. If none of the above apply: do nothing. Leaving docs unchanged is the correct outcome
-   when no decisions or macro behaviour changed.
+5. If none of the above apply, change nothing: doing nothing is a correct outcome when no
+   decision or macro behaviour changed.
 6. Do not modify source code — documentation only.
 
 Commit and push the docs, and open or update the feature PR before reporting (see _Deliver

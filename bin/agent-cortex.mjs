@@ -135,6 +135,13 @@ if (parsed.command === "scope") {
   process.exitCode = await runScopeCommand(parsed, programName);
 }
 
+if (parsed.command === "feedback") {
+  // Loaded lazily, like the scope model: only this path needs the writer, so help
+  // and the installers never load the item renderer.
+  const { runFeedbackCommand } = await import("../scripts/lib/feedback.mjs");
+  process.exitCode = await runFeedbackCommand(parsed, programName);
+}
+
 /**
  * Run one harness's installer and, for a plain install, its registration.
  * `install <harness>` and `update` both come through here, so update-vs-install

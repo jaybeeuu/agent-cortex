@@ -180,6 +180,22 @@ function countRoles(beads) {
   return counts;
 }
 
+/** The eleven roles one expansion must produce, each exactly once. */
+/** @type {Record<string, number>} */
+const ELEVEN_ROLES = {
+  "stage:code": 1,
+  "stage:verify": 1,
+  "stage:review-behaviour": 1,
+  "stage:review-quality": 1,
+  "stage:review-tests": 1,
+  "stage:review-security": 1,
+  "stage:review-coordinator": 1,
+  "stage:document": 1,
+  "stage:post-merge": 1,
+  "stage:housekeeping": 1,
+  "lifecycle:feature-pr": 1,
+};
+
 describe("create-chores", () => {
   it("gives the PR gate exactly its declared labels, without the parent's inherited execution:afk", async () => {
     const { ids, beads } = await createChoresAgainstFakeBd(["execution:afk"]);
@@ -283,15 +299,7 @@ describe("create-chores on an already expanded parent", () => {
       assert.equal((await run()).exitCode, 0);
       assert.equal((await run()).exitCode, 0);
 
-      assert.deepEqual(countRoles((await readState()).beads), {
-        "stage:code": 1,
-        "stage:verify": 1,
-        "stage:review": 1,
-        "stage:document": 1,
-        "stage:post-merge": 1,
-        "stage:housekeeping": 1,
-        "lifecycle:feature-pr": 1,
-      });
+      assert.deepEqual(countRoles((await readState()).beads), ELEVEN_ROLES);
     });
   });
 
@@ -300,14 +308,18 @@ describe("create-chores on an already expanded parent", () => {
       parentBead(),
       stageChore("bd-1", "code"),
       stageChore("bd-2", "verify", ["bd-1"]),
-      stageChore("bd-3", "review", ["bd-2"]),
-      stageChore("bd-4", "document", ["bd-3"]),
+      stageChore("bd-3", "review-behaviour", ["bd-2"]),
+      stageChore("bd-4", "review-quality", ["bd-2"]),
+      stageChore("bd-5", "review-tests", ["bd-2"]),
+      stageChore("bd-6", "review-security", ["bd-2"]),
+      stageChore("bd-7", "review-coordinator", ["bd-3", "bd-4", "bd-5", "bd-6"]),
+      stageChore("bd-8", "document", ["bd-7"]),
       {
-        id: "bd-5",
+        id: "bd-9",
         title: "[parent-1] PR Review and Merge",
         labels: ["execution:hitl", "lifecycle:feature-pr"],
         parent: "parent-1",
-        dependsOn: ["bd-4"],
+        dependsOn: ["bd-8"],
       },
     ];
 
@@ -316,7 +328,7 @@ describe("create-chores on an already expanded parent", () => {
       assert.equal(exitCode, 0, stderr);
 
       const mapping = JSON.parse(stdout);
-      assert.equal(mapping.featurePrReview, "bd-5");
+      assert.equal(mapping.featurePrReview, "bd-9");
 
       const created = (await readState()).beads.slice(seeded.length);
       assert.deepEqual(
@@ -333,7 +345,7 @@ describe("create-chores on an already expanded parent", () => {
           state.deps
             .filter((dep) => dep.issue_id === bead.id)
             .map((dep) => dep.depends_on_id),
-          ["bd-5"],
+          ["bd-9"],
           `${bead.id} does not wait on the PR gate`,
         );
       }
@@ -380,7 +392,11 @@ describe("create-chores after a mid-chain failure", () => {
       assert.deepEqual(
         created.map((bead) => [...bead.labels].sort()),
         [
-          ["execution:afk", "stage:review"],
+          ["execution:afk", "stage:review-behaviour"],
+          ["execution:afk", "stage:review-quality"],
+          ["execution:afk", "stage:review-tests"],
+          ["execution:afk", "stage:review-security"],
+          ["execution:afk", "stage:review-coordinator"],
           ["execution:afk", "stage:document"],
           ["execution:afk", "lifecycle:post-merge", "stage:post-merge"],
           ["execution:afk", "lifecycle:housekeeping", "stage:housekeeping"],
@@ -400,8 +416,15 @@ describe("create-chores after a mid-chain failure", () => {
       assert.equal(mapping.verify, "bd-2");
 
       assert.deepEqual((await readState()).depAdds, [
-        { issue_id: mapping.review, depends_on_id: "bd-2" },
-        { issue_id: mapping.document, depends_on_id: mapping.review },
+        { issue_id: mapping["review-behaviour"], depends_on_id: "bd-2" },
+        { issue_id: mapping["review-quality"], depends_on_id: "bd-2" },
+        { issue_id: mapping["review-tests"], depends_on_id: "bd-2" },
+        { issue_id: mapping["review-security"], depends_on_id: "bd-2" },
+        { issue_id: mapping["review-coordinator"], depends_on_id: mapping["review-behaviour"] },
+        { issue_id: mapping["review-coordinator"], depends_on_id: mapping["review-quality"] },
+        { issue_id: mapping["review-coordinator"], depends_on_id: mapping["review-tests"] },
+        { issue_id: mapping["review-coordinator"], depends_on_id: mapping["review-security"] },
+        { issue_id: mapping.document, depends_on_id: mapping["review-coordinator"] },
         { issue_id: mapping.featurePrReview, depends_on_id: mapping.document },
         { issue_id: mapping["post-merge"], depends_on_id: mapping.featurePrReview },
         { issue_id: mapping.housekeeping, depends_on_id: mapping.featurePrReview },
@@ -518,7 +541,11 @@ describe("create-chores through the shipped formula", () => {
       const expectedLabels = {
         code: ["execution:afk", "stage:code"],
         verify: ["execution:afk", "stage:verify"],
-        review: ["execution:afk", "stage:review"],
+        "review-behaviour": ["execution:afk", "stage:review-behaviour"],
+        "review-quality": ["execution:afk", "stage:review-quality"],
+        "review-tests": ["execution:afk", "stage:review-tests"],
+        "review-security": ["execution:afk", "stage:review-security"],
+        "review-coordinator": ["execution:afk", "stage:review-coordinator"],
         document: ["execution:afk", "stage:document"],
         "post-merge": ["execution:afk", "lifecycle:post-merge", "stage:post-merge"],
         housekeeping: ["execution:afk", "lifecycle:housekeeping", "stage:housekeeping"],
@@ -562,15 +589,7 @@ describe("create-chores through the shipped formula", () => {
       assert.equal(second.exitCode, 0, second.stderr);
       const afterSecond = await readState();
 
-      assert.deepEqual(countRoles(afterSecond.beads), {
-        "stage:code": 1,
-        "stage:verify": 1,
-        "stage:review": 1,
-        "stage:document": 1,
-        "stage:post-merge": 1,
-        "stage:housekeeping": 1,
-        "lifecycle:feature-pr": 1,
-      });
+      assert.deepEqual(countRoles(afterSecond.beads), ELEVEN_ROLES);
 
       assert.equal(afterSecond.pours.length, 1, "the second run does not pour again");
       assert.equal(afterSecond.notes.length, 1, "the pour record is not appended twice");
@@ -593,7 +612,7 @@ describe("create-chores through the shipped formula", () => {
       const rootId = state.pours[0].rootId;
       assert.deepEqual(state.deleted, [rootId], "the retry deleted the molecule root");
       assert.ok(!state.beads.some((bead) => bead.id === rootId), "the molecule root is gone");
-      assert.equal(state.beads.filter((bead) => bead.parent === "parent-1").length, 7);
+      assert.equal(state.beads.filter((bead) => bead.parent === "parent-1").length, 11);
       assert.match(stderr, new RegExp(`deleted molecule root ${rootId} on retry`));
       assert.doesNotMatch(stderr, /the per-stage path completes the tree/, "a cleanup failure is not a pour failure");
     }, { formula: true, failures: [{ command: "delete", occurrence: 1 }] });
@@ -607,19 +626,11 @@ describe("create-chores through the shipped formula", () => {
       const afterFirst = await readState();
       const rootId = afterFirst.pours[0].rootId;
       assert.ok(afterFirst.beads.some((bead) => bead.id === rootId), "the root delete was driven to fail");
-      assert.deepEqual(countRoles(afterFirst.beads), {
-        "stage:code": 1,
-        "stage:verify": 1,
-        "stage:review": 1,
-        "stage:document": 1,
-        "stage:post-merge": 1,
-        "stage:housekeeping": 1,
-        "lifecycle:feature-pr": 1,
-      });
+      assert.deepEqual(countRoles(afterFirst.beads), ELEVEN_ROLES);
       assert.doesNotMatch(first.stderr, /the per-stage path completes the tree/, "the committed tree is not reported as reverted");
       // The surviving root is the molecule's, not the feature's: bd children <feature>
-      // lists the seven chores and nothing else.
-      assert.equal(afterFirst.beads.filter((bead) => bead.parent === "parent-1").length, 7);
+      // lists the eleven chores and nothing else.
+      assert.equal(afterFirst.beads.filter((bead) => bead.parent === "parent-1").length, 11);
       assert.match(first.stderr, new RegExp(`could not delete molecule root ${rootId}`));
       assert.match(first.stderr, new RegExp(`bd delete ${rootId} --force`), "the operator is told how to finish it");
 
@@ -629,7 +640,7 @@ describe("create-chores through the shipped formula", () => {
       const afterSecond = await readState();
       assert.equal(afterSecond.pours.length, 1, "the re-run does not pour a second molecule");
       assert.deepEqual(countRoles(afterSecond.beads), countRoles(afterFirst.beads), "no chore is duplicated");
-      assert.equal(afterSecond.beads.filter((bead) => bead.parent === "parent-1").length, 7);
+      assert.equal(afterSecond.beads.filter((bead) => bead.parent === "parent-1").length, 11);
     }, { formula: true, failures: [{ command: "delete" }] });
   });
 
@@ -640,15 +651,7 @@ describe("create-chores through the shipped formula", () => {
 
       const state = await readState();
       assert.equal(state.pours.length, 0, "nothing was poured");
-      assert.deepEqual(countRoles(state.beads), {
-        "stage:code": 1,
-        "stage:verify": 1,
-        "stage:review": 1,
-        "stage:document": 1,
-        "stage:post-merge": 1,
-        "stage:housekeeping": 1,
-        "lifecycle:feature-pr": 1,
-      });
+      assert.deepEqual(countRoles(state.beads), ELEVEN_ROLES);
 
       const lines = stderr.split("\n").filter((line) => line.startsWith("create-chores:"));
       assert.equal(lines.length, 1, stderr);
@@ -669,11 +672,62 @@ describe("create-chores through the shipped formula", () => {
 
         const state = await readState();
         assert.equal(state.pours.length, 0);
-        assert.equal(state.beads.filter((bead) => bead.parent === "parent-1").length, 7);
+        assert.equal(state.beads.filter((bead) => bead.parent === "parent-1").length, 11);
         assert.match(stderr, /pour of 'pipeline' failed .*the per-stage path completes the tree/);
       } finally {
         await unlink(formulaPath);
       }
+    }, { formula: true });
+  });
+});
+
+describe("the eleven-chore review tree", () => {
+  it("expands one bead into eleven chores, with four lenses fanned in by a coordinator", async () => {
+    await withFakeBd([parentBead()], async ({ run, readState }) => {
+      const { exitCode, stderr } = await run();
+      assert.equal(exitCode, 0, stderr);
+
+      const state = await readState();
+      const children = state.beads.filter((bead) => bead.parent === "parent-1");
+      assert.equal(children.length, 11, "one bead expands to eleven chores");
+      assert.deepEqual(countRoles(state.beads), ELEVEN_ROLES);
+
+      const byRole = new Map(children.map((bead) => [roleOf(bead), bead]));
+      /** @param {string} role */
+      const edges = (role) => {
+        const bead = byRole.get(role);
+        assert.ok(bead, `the tree has no chore for ${role}`);
+        return blockedRoles(state, bead);
+      };
+
+      for (const lens of ["review-behaviour", "review-quality", "review-tests", "review-security"]) {
+        assert.deepEqual(edges(`stage:${lens}`), ["stage:verify"], `the ${lens} lens reviews what verify proved`);
+      }
+      assert.deepEqual(
+        edges("stage:review-coordinator"),
+        ["stage:review-behaviour", "stage:review-quality", "stage:review-security", "stage:review-tests"],
+        "the coordinator waits for every lens",
+      );
+      assert.deepEqual(edges("stage:document"), ["stage:review-coordinator"]);
+      assert.deepEqual(edges("lifecycle:feature-pr"), ["stage:document"]);
+      assert.deepEqual(edges("stage:post-merge"), ["lifecycle:feature-pr"]);
+      assert.deepEqual(edges("stage:housekeeping"), ["lifecycle:feature-pr"]);
+    }, { formula: true });
+  });
+
+  it("creates nothing and reprints the mapping on a second expansion", async () => {
+    await withFakeBd([parentBead()], async ({ run, readState }) => {
+      const first = await run();
+      assert.equal(first.exitCode, 0, first.stderr);
+      const afterFirst = await readState();
+
+      const second = await run();
+      assert.equal(second.exitCode, 0, second.stderr);
+      const afterSecond = await readState();
+
+      assert.equal(afterSecond.beads.length, afterFirst.beads.length, "no bead is created twice");
+      assert.deepEqual(JSON.parse(second.stdout), JSON.parse(first.stdout), "the mapping is unchanged");
+      assert.equal(afterSecond.beads.length, 12, "eleven chores plus the bead they hang from");
     }, { formula: true });
   });
 });
@@ -684,15 +738,7 @@ describe("create-chores through the shipped formula", () => {
 describe("create-chores after the pour fails partway", () => {
   /** One chore per role, and one PR gate — the invariant every path must reach. */
   /** @type {Record<string, number>} */
-  const oneChorePerRole = {
-    "stage:code": 1,
-    "stage:verify": 1,
-    "stage:review": 1,
-    "stage:document": 1,
-    "stage:post-merge": 1,
-    "stage:housekeeping": 1,
-    "lifecycle:feature-pr": 1,
-  };
+  const oneChorePerRole = ELEVEN_ROLES;
 
   it("adopts the step a refused reparent and a refused delete left behind, so the stage keeps exactly one chore", async () => {
     await withFakeBd([parentBead()], async ({ run, readState }) => {
@@ -700,26 +746,26 @@ describe("create-chores after the pour fails partway", () => {
       assert.equal(exitCode, 0, stderr);
 
       const state = await readState();
-      const pouredReview = state.pours[0].idMapping["pipeline.review"];
+      const pouredLens = state.pours[0].idMapping["pipeline.review-behaviour"];
 
       assert.deepEqual(countRoles(state.beads), oneChorePerRole);
-      const reviewChores = state.beads.filter((bead) => bead.labels.includes("stage:review"));
+      const lensChores = state.beads.filter((bead) => bead.labels.includes("stage:review-behaviour"));
       assert.deepEqual(
-        reviewChores.map((bead) => bead.id),
-        [pouredReview],
-        "the review chore is the poured step, not a second bead created for the same role",
+        lensChores.map((bead) => bead.id),
+        [pouredLens],
+        "the behaviour chore is the poured step, not a second bead created for the same role",
       );
       assert.equal(
         state.beads.filter((bead) => bead.parent === "parent-1").length,
-        7,
+        11,
         "every stage chore is a child of the feature bead",
       );
       assert.deepEqual(
-        blockedRoles(state, reviewChores[0]),
+        blockedRoles(state, lensChores[0]),
         ["stage:verify"],
         "the adopted chore is wired into the chain in place of the deleted step",
       );
-      assert.equal(JSON.parse(stdout).review, pouredReview);
+      assert.equal(JSON.parse(stdout)["review-behaviour"], pouredLens);
       assert.match(stderr, /pour of 'pipeline' failed .*the per-stage path completes the tree/);
     }, { formula: true, failures: [{ command: "update", occurrence: 3 }, { command: "delete", occurrence: 3 }] });
   });
@@ -739,7 +785,7 @@ describe("create-chores after the pour fails partway", () => {
         assert.ok(bead, `the poured ${step} step is still in the tree`);
         assert.equal(bead.parent, "parent-1", `${step} was not moved onto the feature bead after the rollback failed`);
       }
-      assert.equal(state.beads.filter((bead) => bead.parent === "parent-1").length, 7);
+      assert.equal(state.beads.filter((bead) => bead.parent === "parent-1").length, 11);
       assert.ok(
         state.beads.some((bead) => bead.id === poured.rootId),
         "the root delete was refused, so the root is still there",
@@ -751,15 +797,15 @@ describe("create-chores after the pour fails partway", () => {
 
   it("adopts a step the pour's id mapping lost, by the stage label the formula gave it", async () => {
     await withFakeBd([parentBead()], async ({ dir, run, readState }) => {
-      // One step renamed in the macro, so the pour names every step but `review` and
-      // the failure path has only the label to classify that step by.
+      // One step renamed in the macro, so the pour names every step but `review-tests`
+      // and the failure path has only the label to classify that step by.
       const formulaPath = join(dir, ".beads", "formulas", "pipeline.formula.json");
       /** @type {{ steps: Array<{ id: string, depends_on?: string[] }> }} */
       const formula = JSON.parse(await readFile(formulaPath, "utf8"));
       formula.steps = formula.steps.map((step) => ({
         ...step,
-        id: step.id === "review" ? "review2" : step.id,
-        depends_on: (step.depends_on ?? []).map((dep) => (dep === "review" ? "review2" : dep)),
+        id: step.id === "review-tests" ? "review-tests2" : step.id,
+        depends_on: (step.depends_on ?? []).map((dep) => (dep === "review-tests" ? "review-tests2" : dep)),
       }));
       await writeFile(formulaPath, JSON.stringify(formula, null, 2));
 
@@ -767,17 +813,17 @@ describe("create-chores after the pour fails partway", () => {
       assert.equal(exitCode, 0, stderr);
 
       const state = await readState();
-      const unmapped = state.pours[0].idMapping["pipeline.review2"];
-      assert.equal(state.pours[0].idMapping["pipeline.review"], undefined, "the pour named no step for review");
+      const unmapped = state.pours[0].idMapping["pipeline.review-tests2"];
+      assert.equal(state.pours[0].idMapping["pipeline.review-tests"], undefined, "the pour named no step for review-tests");
 
       assert.deepEqual(countRoles(state.beads), oneChorePerRole);
-      assert.equal(JSON.parse(stdout).review, unmapped, "the review chore is the step the pour created");
+      assert.equal(JSON.parse(stdout)["review-tests"], unmapped, "the tests chore is the step the pour created");
       assert.ok(
-        !state.beads.some((bead) => bead.parent === "parent-1" && bead.labels.includes("stage:review")),
+        !state.beads.some((bead) => bead.parent === "parent-1" && bead.labels.includes("stage:review-tests")),
         "the update that moves the survivor onto the feature bead was refused, so it is still the root's child",
       );
       assert.ok(stderr.includes(`could not move surviving step ${unmapped}`), stderr);
       assert.ok(stderr.includes(`bd update ${unmapped} --parent parent-1`), "the operator is told how to finish it");
-    }, { formula: true, failures: [{ command: "update", occurrence: 1 }, { command: "delete", occurrence: 6 }] });
+    }, { formula: true, failures: [{ command: "update", occurrence: 1 }, { command: "delete", occurrence: 10 }] });
   });
 });

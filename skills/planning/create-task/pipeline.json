@@ -16,18 +16,46 @@
       "dependsOn": ["code"]
     },
     {
-      "id": "review",
-      "title": "Review",
-      "description": "Review the implementation for security, correctness, and alignment with task requirements.",
+      "id": "review-behaviour",
+      "title": "Review behaviour",
+      "description": "Review the change for behaviour: does the code do what it says, including edge cases and unhappy paths?",
       "template": "templates/review.md",
       "dependsOn": ["verify"]
+    },
+    {
+      "id": "review-quality",
+      "title": "Review quality",
+      "description": "Review the change for quality: do the code and its tests meet the project's style guides?",
+      "template": "templates/review.md",
+      "dependsOn": ["verify"]
+    },
+    {
+      "id": "review-tests",
+      "title": "Review tests",
+      "description": "Review the change for tests: do the tests prove the acceptance criteria, and does the suite earn its size?",
+      "template": "templates/review.md",
+      "dependsOn": ["verify"]
+    },
+    {
+      "id": "review-security",
+      "title": "Review security",
+      "description": "Review the change for security: secrets, credentials, dangerous input handling, and the repository's own scan.",
+      "template": "templates/review.md",
+      "dependsOn": ["verify"]
+    },
+    {
+      "id": "review-coordinator",
+      "title": "Review coordinator",
+      "description": "Consolidate the four review lenses' verdicts into one report; any rejecting lens rejects the bead.",
+      "template": "templates/review.md",
+      "dependsOn": ["review-behaviour", "review-quality", "review-tests", "review-security"]
     },
     {
       "id": "document",
       "title": "Document",
       "description": "Review changes and update documentation if key decisions, behaviour changes, or constraints were introduced.",
       "template": "templates/document.md",
-      "dependsOn": ["review"]
+      "dependsOn": ["review-coordinator"]
     },
     {
       "id": "post-merge",

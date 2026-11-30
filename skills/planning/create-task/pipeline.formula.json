@@ -33,15 +33,66 @@
       ]
     },
     {
-      "id": "review",
-      "title": "[{{feature}}] Review",
+      "id": "review-behaviour",
+      "title": "[{{feature}}] Review behaviour",
       "type": "chore",
-      "description": "Review the implementation for security, correctness, and alignment with task requirements.",
+      "description": "Review the change for behaviour: does the code do what it says, including edge cases and unhappy paths?",
       "labels": [
-        "stage:review"
+        "stage:review-behaviour"
       ],
       "depends_on": [
         "verify"
+      ]
+    },
+    {
+      "id": "review-quality",
+      "title": "[{{feature}}] Review quality",
+      "type": "chore",
+      "description": "Review the change for quality: do the code and its tests meet the project's style guides?",
+      "labels": [
+        "stage:review-quality"
+      ],
+      "depends_on": [
+        "verify"
+      ]
+    },
+    {
+      "id": "review-tests",
+      "title": "[{{feature}}] Review tests",
+      "type": "chore",
+      "description": "Review the change for tests: do the tests prove the acceptance criteria, and does the suite earn its size?",
+      "labels": [
+        "stage:review-tests"
+      ],
+      "depends_on": [
+        "verify"
+      ]
+    },
+    {
+      "id": "review-security",
+      "title": "[{{feature}}] Review security",
+      "type": "chore",
+      "description": "Review the change for security: secrets, credentials, dangerous input handling, and the repository's own scan.",
+      "labels": [
+        "stage:review-security"
+      ],
+      "depends_on": [
+        "verify"
+      ]
+    },
+    {
+      "id": "review-coordinator",
+      "title": "[{{feature}}] Review coordinator",
+      "type": "chore",
+      "description": "Consolidate the four review lenses' verdicts into one report; any rejecting lens rejects the bead.",
+      "labels": [
+        "stage:review-coordinator"
+      ],
+      "depends_on": [
+        "review-behaviour",
+        "review-quality",
+        "review-tests",
+        "review-security"
       ]
     },
     {
@@ -53,7 +104,7 @@
         "stage:document"
       ],
       "depends_on": [
-        "review"
+        "review-coordinator"
       ]
     },
     {

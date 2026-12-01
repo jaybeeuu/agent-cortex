@@ -27,11 +27,11 @@ bd update <id> --claim
 
 ### Readiness inherits through the hierarchy
 
-A `parent-child` edge does not block a bead on its own. It blocks when the parent is blocked, and
-the block reaches every descendant. `bd` stores readiness as a derived `is_blocked` flag and sets
-it from one of three conditions, per `internal/storage/issueops/blocked_state.go`: an open `blocks`
-or `conditional-blocks` dependency, a parent whose own flag is already set, or an open `waits-for`
-gate. The second condition repeats at each level, so a grandchild of a blocked epic is blocked too.
+A `parent-child` edge does not block a bead on its own. It blocks when the parent is blocked. `bd`
+stores readiness as a derived `is_blocked` flag and sets it from one of three conditions, per
+`internal/storage/issueops/blocked_state.go`: an open `blocks` or `conditional-blocks` dependency, a
+parent whose own flag is already set, or an open `waits-for` gate. The second condition repeats at
+each level, so a grandchild of a blocked parent is blocked too.
 
 `blocks` and `conditional-blocks` block while the target is open and not pinned. `waits-for` is
 different: it gates on the target's `parent-child` children, never on the target itself. A waiter on
@@ -45,7 +45,7 @@ child closes, and an open sibling does not hold it. Every other type is inert on
 parent never blocks its children, and the parent's own `blocked` or `deferred` status does not block
 them either.
 
-So a bead leaves `bd ready` because its epic waits on something, not because of anything on the
+So a bead leaves `bd ready` because its parent waits on something, not because of anything on the
 bead itself. `bd blocked` names only the parent — "Blocked by 1 open dependencies: [epic]" — which
 reads as though the open parent were the cause. `bd ready --explain` prints the chain when the
 parent's own `blocks` or `conditional-blocks` dependency is the cause:
@@ -54,20 +54,22 @@ parent's own `blocks` or `conditional-blocks` dependency is the cause:
 bd ready --explain     # child <- parent <- the open blocker that started it
 ```
 
-It cannot reveal a `waits-for` gate. On a gate-caused block it prints a contradiction: the blocked
-bead reads "blocked by `<target>`: [open]" while the same command lists `<target>` under
-"Ready — no blocking dependencies". Neither the gate nor the open child that holds it appears. Read
-that cause in two other commands: `bd dep tree <blocked-bead>` for the edge type, shown as
-`[waits-for]`, and `bd children <target>` for the open child that holds the gate.
+It cannot reveal a `waits-for` gate. A gate-caused block prints the same pairing as a plain
+`blocks` block: the blocked bead's line reads `← blocked by <target>: <title> [open]`, while the
+same command lists `<target>` under its Ready heading with `Reason: no blocking dependencies`. That
+pairing explains a `blocks` block correctly, and on a gate it misleads, because neither the gate
+edge nor the open child that holds it appears. Read the gate cause in two other commands: `bd dep
+tree <blocked-bead>` for the edge type, shown as `[waits-for]`, and `bd children <target>` for the
+open child that holds the gate.
 
 **Parenting rule.** Parent a deliverable to an epic only when the epic is not itself blocked — its
 own `is_blocked` flag is clear. Do not test `bd ready` on the epic instead: that list also excludes
-`in_progress`, `deferred` and `hooked` beads, so it is stricter than the block test, and an epic in
-any of those states still leaves its children dispatchable. If the epic waits on an open `blocks`
-dependency, its children are undispatchable: close that blocker first, or leave the bead parentless
-and record why with `bd note`. Never unparent a live bead to work around readiness without
-recording it, because the trail is the only place a later reader learns the bead was reparented for
-dispatch.
+`in_progress`, `blocked`, `deferred`, `pinned` and `hooked` beads, so it is stricter than the block
+test, and an epic in any of those states still leaves its children dispatchable. If the epic waits
+on an open `blocks` dependency, its children are undispatchable: close that blocker first, or leave
+the bead parentless and record why with `bd note`. Never unparent a live bead to work around
+readiness without recording it, because the trail is the only place a later reader learns the bead
+was reparented for dispatch.
 
 Holds on bd 1.3.1 and 1.3.2.
 

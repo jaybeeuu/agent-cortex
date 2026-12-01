@@ -44,6 +44,11 @@ playbook that needs it reads this file by path, which needs no routing.
    blocked and re-dispatched stages, and the gate verdict with every signal it checked. A measure
    the transcripts do not carry is `null`, never `0`, and its `reason` names it.
 
+   One session belongs to one stage chore, and the helper verifies that rather than working around
+   it. A session covering two stage chores appears in `violations`, costs neither, and counts once
+   in `totals`. A session whose bead names no stage of its own is measured with `stage: null`; a
+   `stage:fix` round is one, so read its cost beside the stage `fixRounds` says it repaired.
+
 2. Read the gate verdict in `gate.verdict`. On `clean`, report "clean run, skipped", name the four
    signals it checked (`defect-labels`, `fix-rounds`, `blocked-stages`, `re-dispatched-stages`) and
    stop. A clean feature owes no finding, and inventing one costs the reader more than it saves.

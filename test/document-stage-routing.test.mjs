@@ -8,8 +8,10 @@
 // the artefact an arbitrary machine receives rather than this checkout. The
 // assertions name the routing, not the prose: which skills the stage sends work
 // to, which condition gates each, and whether the template and the playbook
-// route to the same set. Both installs go to workspaces under a per-process
-// temp root that a file-level after() hook removes.
+// route to the same set. One test is the deliberate exception — it pins a single
+// sentence both files must keep, because dropping that sentence turns a correct
+// empty outcome into a demand for a change. Both installs go to workspaces under
+// a per-process temp root that a file-level after() hook removes.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";

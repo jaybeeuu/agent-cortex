@@ -10,7 +10,7 @@
      failure this stage exists to catch.
 2. Update docs only when changes introduce:
    - a key decision,
-   - macro-level behavior change,
+   - macro-level behaviour change,
    - a lasting constraint/trade-off.
 3. Prefer updating existing docs; create new docs only when no suitable home exists.
 4. Change nothing when no decision or macro behaviour changed: doing nothing is a correct outcome.

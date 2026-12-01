@@ -20,7 +20,7 @@ description: Defines what to document, what to skip, and how to structure docume
 
 A document has two readers, and it states both layers once, in the audience's order.
 
-| Layer | What it carries | Owner |
+| Layer | What it carries | Craft owner |
 |---|---|---|
 | Human interface | Orientation and decisions: why the code exists, what it does, the trade-offs behind it | `{{PATH:skills/style/style-comms/SKILL.md}}` |
 | Agent detail | The exact rule, invariant or step to follow, and the condition that triggers it | `{{PATH:skills/productivity/writing-for-agents/SKILL.md}}` |
@@ -28,13 +28,16 @@ A document has two readers, and it states both layers once, in the audience's or
 Write the human layer first, because it orients a reader who arrives with no context. The agent
 layer follows, where that reader finds the exact rule.
 
-`AGENTS.md` and a `SKILL.md` are layer 2 only. They load into an agent's context every session, so a
-human-facing sentence there buys no orientation and spends every turn's attention on prose no agent
-reads. Move the why into the document a human opens.
+`AGENTS.md` and a `SKILL.md` are layer 2 only. A human does not read either one, so a human-facing
+sentence there buys no orientation and spends an agent's attention on prose it does not need.
+`AGENTS.md` pays that cost every session, because its body loads always. A `SKILL.md` pays it
+whenever its description fires and pulls the body in. Move the why into the document a human opens.
 
-This skill owns the split and layer 1's selection. Layer 2's mechanics — context pointers,
-information hierarchy, completion criteria, pruning — live in `writing-for-agents` and are not
-restated here.
+Two roles stay apart. This skill owns the split, and it decides which material layer 1 selects. The
+`Craft owner` column names the skill that governs how a layer is written, not what goes in it, so
+`style-comms` does not choose the content of the human layer. Layer 2's mechanics — context
+pointers, information hierarchy, completion criteria, pruning — live in `writing-for-agents` and are
+not restated here.
 
 ## Philosophy / rationale
 

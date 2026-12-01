@@ -1,5 +1,128 @@
 # Changelog
 
+## 4.1.0
+
+### Minor Changes
+
+- d81ffc2: Documentation now has a stated two-layer model, and the document stage applies both layers.
+
+  `skills/style/style-documentation` owns the split: a document has two readers, the human layer
+  carries orientation and decisions, the agent layer carries the exact rule, and the order follows the
+  audience. It names the counter-example that settles the shape — `AGENTS.md` and a `SKILL.md` are
+  layer 2 only, because a human-facing line there spends every turn's context on prose no agent reads
+  — and routes each layer to its owner by `{{PATH:...}}` token: layer 1 to `style-comms`, layer 2 to
+  `writing-for-agents`. The rule is stated once; `writing-for-agents` and `maintain-agent-docs` cite it
+  back in their See Also blocks and neither restates it. `maintain-agent-docs` also names the audit as
+  the check that catches layer-2 drift.
+
+  The document stage now names all four documentation skills, in both
+  `skills/planning/create-task/templates/document.md` and
+  `skills/workflow/run-pipeline-stage/playbooks/document.md`: `style-documentation` for what and
+  whether to document, `style-comms` for the human layer's prose, `writing-for-agents` for any
+  document an agent reads, and `maintain-agent-docs` gated on the change touching `AGENTS.md` or
+  `docs/`. Both files keep the rule that the stage touches documentation and not source code, and the
+  do-nothing outcome when no decision or macro behaviour changed.
+
+- 065256a: `ctx feedback "<message>"` files one finding as a local markdown item and prints the path it
+  wrote. The destination resolves from `AGENT_CORTEX_FEEDBACK_DEST`, then
+  `~/.agent-cortex/feedback.json`, then the default `~/.agent-cortex/feedback/`, and a `--dir`
+  override applies to one run. A second filing with the same area and title appends one dated evidence
+  line instead of creating a second file. Nothing is published: an `issues:` destination is refused,
+  and no code path reaches the network.
+- fc928af: The pipeline's single review stage becomes four lenses — `review-behaviour`,
+  `review-quality`, `review-tests` and `review-security` — plus a `review-coordinator` that waits on all
+  four, so one bead expands into eleven chores instead of seven. The four reviewers depend on `verify`
+  and nothing else, which lets them run concurrently; `document` waits on the coordinator, and the PR
+  gate still waits on `document`. Each of the five carries its own `stage:<id>` label, so a rejection
+  names the lens that raised it and fix rounds attach to that lens. `maxFixRounds` is unchanged.
+
+  `pipeline.json` and the shipped `pipeline` formula declare the same stages in the same order, so the
+  pour path and the per-stage path still produce one tree. Re-running `create-chores.mjs` still adopts
+  an existing child by its role label and creates nothing.
+
+- 039a10e: The grill pair now splits the way upstream does, and the glossary convention is renamed.
+
+  `grilling` carries the interview method: a design tree worked in rounds, the frontier of answerable
+  questions per round, each question numbered with a recommended answer worded so "yes" accepts it,
+  and every fact the environment can answer found by a dispatched sub-agent instead of asked of the
+  user. It also carries the bead-completion rule that `grill-me` used to hold.
+
+  `domain-modeling` carries the documentation half — challenging terms, updating `GLOSSARY.md` inline,
+  and offering ADRs only when a decision is hard to reverse, surprising without context, and the
+  result of a real trade-off — with `GLOSSARY-FORMAT.md` and `ADR-FORMAT.md` beside it. The old
+  `grill-with-docs/REFERENCE.md` is gone; these two files replace it.
+
+  `grill-me` and `grill-with-docs` stay as the entry points: each is a short stub that names the skill
+  it loads by `{{PATH:...}}`, so one phrase still routes to one skill. Both stubs, and `grill-with-docs`
+  in the `ralph-plan` agent, now name `GLOSSARY.md` and `GLOSSARY-MAP.md` rather than `CONTEXT.md` and
+  `CONTEXT-MAP.md`.
+
+- 58a6670: Two skills arrive from the upstream collection, and the retro design bead is reshaped around them.
+
+  `skills/review/retro` gains its `SKILL.md`: the retrospective loop over one finished feature, the
+  evidence helper's four-signal gate and its `clean` verdict, the eight improvement categories (the
+  upstream seven plus **review load**, which carries the implementation-vs-review rule as a category of
+  its own), the fixed four-part findings block, the rank rule as a count over the evidence, the reading
+  budget, and the handoff to `feedback` that files every finding. The skill sets
+  `disable-model-invocation`, because a retro is deliberation about the tooling and runs when a chore
+  or a person asks for it, never because a task half-matched its description; a playbook that needs it
+  reads the file by path. It names the evidence helper by path, so no harness-specific tool name
+  reaches the install.
+
+  `skills/productivity/writing-for-agents` ships as reference: context pointers, the two loads, the
+  information hierarchy, completion criteria, splitting, leading words and pruning, with a verification
+  checklist and no numbered workflow. Its mechanics pointer goes to `write-a-skill`, so no sibling
+  `SKILL-MECHANICS.md` is needed.
+
+- 0cc8375: Adds the deterministic half of a retro: `skills/review/retro/scripts/evidence.mjs` takes a feature id
+  and prints one JSON object — the session files a retro may read, with a time range each, the children
+  with their stages and statuses, the `defect:*` labels, the `stage:fix` children, the blocked or
+  re-dispatched stages, and the gate verdict.
+
+  The gate fires on four signals, and a `clean` verdict names all four as checked rather than asserting
+  nothing was wrong: a `defect:<class>` label, a `stage:fix` chore (attributed to the stage its fresh
+  instance blocks on), a stage whose newest trail checkpoint records a blocked outcome, and a stage chore
+  carrying more than one `dispatched:` record or a `(re-run N)` title.
+
+  Transcripts are located from the dispatch record ralph already writes on the bead — `cwd`, the
+  dispatch instant and a session reference — then from the harness session store for that cwd and
+  window. Both stores are configuration: `--pi-sessions`/`--claude-sessions`, then
+  `AGENT_CORTEX_PI_SESSIONS`/`AGENT_CORTEX_CLAUDE_SESSIONS`, then each harness's own layout under the
+  user's home directory. A feature with no dispatch record reports an empty session list and
+  `"transcripts": false`, so the retro can say it read bead data only. Each resolved session carries the
+  range to read inside its own file: it starts at the dispatch instant, or at the file's own start when
+  that is later, and it ends at the owning bead's newest write, or at the file's start when that is
+  later still. A pi file carries its start in its name; a Claude Code transcript carries it on its first
+  line, because the file is appended to while the session runs and its modification time is the
+  session's end. The helper calls no model, makes no network request, and runs two read-only tracker
+  queries.
+
+  A bead that cannot be read exits 1, and an id that does not own a pipeline — a stage chore, or a
+  decision bead — is refused with exit 2.
+
+- fbe0d64: The secret scan moves from `skills/review/review-security` to `skills/engineering/scan-secrets`, so
+  the command every install exposes is now `/scan-secrets` and `/review-security` no longer resolves.
+  The move records what the skill is: a deterministic scan that runs before a commit, not a
+  review-stage lens. Its trigger is widened to a scan before a document is minted, beside the existing
+  pre-commit and during-review triggers.
+
+  The body shrinks from 108 lines to 30 — philosophy, red flags, rationalisation rows and the
+  motivational example are cut, and the gitleaks scan stays the only thing it runs. The installer is
+  named by a `{{PATH:...}}` token, so it resolves in both staged installs instead of by `find ~`.
+  Every reference in the shipped skills, agents and docs names `scan-secrets`.
+
+  The `review-security` pipeline stage is unchanged: the stage id, its `stage:review-security` label
+  and the four-lens brief still carry that name, and the review playbook still invokes the scan first.
+
+### Patch Changes
+
+- 349ee54: The shipped skill anatomy gains a **Naming and grouping** section: a skill's name and its group
+  name the subject the skill is about, never the stage that fires it, and the section carries the test
+  a reader applies — "does this name still describe the skill when a different stage calls it?"
+  `AGENTS.md` gains this repository's six-group table and two settled examples, `retro` and
+  `scan-secrets`. One existing convention line stated the opposite rule, that a skill sits in the group
+  that owns its trigger, so it is rewritten rather than duplicated.
+
 ## 4.0.0
 
 ### Major Changes

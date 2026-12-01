@@ -25,6 +25,33 @@ bd show <id>      # view full description, labels, dependencies
 bd update <id> --claim
 ```
 
+### Readiness inherits through the hierarchy
+
+A `parent-child` edge does not block a bead on its own. It blocks when the parent is blocked, and
+the block reaches every descendant. `bd` stores readiness as a derived `is_blocked` flag and sets
+it from an open `blocks` dependency, or from a parent whose flag is already set. The second rule
+repeats at each level, so a grandchild of a blocked epic is blocked too.
+
+Only `blocks`, `conditional-blocks` and `waits-for` create a block. `related`, `tracks`,
+`discovered-from` and `supersedes` never do. A closed or pinned parent never blocks its children,
+and the parent's own `blocked` or `deferred` status does not block them either.
+
+So a bead leaves `bd ready` because its epic waits on something, not because of anything on the
+bead itself. `bd blocked` names only the parent — "Blocked by 1 open dependencies: [epic]" — which
+reads as though the open parent were the cause. Ask for the chain instead:
+
+```bash
+bd ready --explain     # child <- parent <- the open blocker that started it
+```
+
+**Parenting rule.** Parent a deliverable to an epic only when the epic is itself ready. If the epic
+waits on an open `blocks` dependency, its children are undispatchable: close that blocker first, or
+leave the bead parentless and record why with `bd note`. Never unparent a live bead to work around
+readiness without recording it, because the trail is the only place a later reader learns the bead
+was reparented for dispatch.
+
+Holds on bd 1.3.1 and 1.3.2.
+
 ## Labels
 
 We use labels to track state. Key patterns:

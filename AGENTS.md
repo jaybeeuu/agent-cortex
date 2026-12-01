@@ -159,14 +159,21 @@ Generated automatically by changesets. Do not edit `CHANGELOG.md` manually.
   install sits under a different root on every machine, so the authored path shape says nothing
   about the resolved one. `test/rendered-paths-resolve.test.mjs` resolves each rendered row against
   both staged installs, which is why `scan-secrets` reaches its installer without a `find`.
-- **One `paths` row ships a file no token names.** `feedback_writer` and `feedback_writer_scalar`
-  exist only so `scripts/lib/feedback.mjs` and `scripts/lib/yaml-scalar.mjs` reach an install; no
-  `{{PATH:...}}` token references either row. The fork is JavaScript itself: an authored `import`
-  specifier is resolved by node at run time, not by the composer at install time, so it cannot be
-  token-substituted, and the install root differs per machine. `review-report`'s `report.mjs`
-  therefore imports the writer by walking up from its own path until the package root is found,
-  which is the one filesystem search the rule above forbids everywhere else. A second renderer, or
-  a second copy of the shared module, is the drift those rows exist to prevent.
+- **`report.mjs` searches the filesystem twice, and both searches are recorded forks.** An install
+  puts these files at a different depth from the authored tree — pi keeps `skills/<group>/<name>/`,
+  claude flattens it to `skills/<name>/` — so neither an authored specifier nor a rendered path
+  resolves on every copy.
+  - `locateWriter` walks up from the script's own path for `scripts/lib/feedback.mjs`, which it
+    imports at run time. The `feedback_writer` and `feedback_writer_scalar` `paths` rows exist only
+    to ship that module and `scripts/lib/yaml-scalar.mjs`; no `{{PATH:...}}` token names either.
+    The fork is JavaScript itself: an authored `import` specifier is resolved by node at run time,
+    not by the composer at install time, so it cannot be token-substituted. A second renderer, or
+    a second copy of the shared module, is the drift those rows exist to prevent.
+  - `vocabularyMarkdown` walks up from the same path for `review-defects/SKILL.md` and parses its
+    table at run time. That is the recorded fork of the `{{PATH:...}}` rule above: a token renders
+    one install's absolute path at install time, while the walk also reaches the copy
+    `test/review-report.test.mjs` vendors into a temp root. One vocabulary file serves the authored
+    tree, both installs and that copy, so no install carries its own.
 
 ## Agent Conventions
 

@@ -1125,7 +1125,8 @@ export async function runCli(argv, deps = {}) {
         date: generatedAt,
         source: 'review-report',
         area: model.project,
-        // A report measures a project's review practice; it claims no single severity.
+        // A report measures a project's review practice, not one defect, so it names no class it
+        // counts and the scale's lowest step is the honest floor rather than a judgement.
         severity: 'low',
         message: report,
       };
@@ -1134,9 +1135,11 @@ export async function runCli(argv, deps = {}) {
       // second one rather than failing on an item shape that cannot be a recurrence target.
       const result = await writer.fileFeedback(item, destination, { newItem: true });
       filed = result.path;
+      // `newItem: true` is the only mode this caller asks for, so the item is always new here and
+      // the line says so outright rather than reporting a branch it cannot take.
       const filedLine =
         `Filed: ${result.path}\n` +
-        `  mode · ${result.created ? 'new item' : 'appended to the existing item'}\n` +
+        `  mode · new item\n` +
         `  dest · ${destination.source}\n`;
       stdout += filedLine;
       write(filedLine);

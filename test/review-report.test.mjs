@@ -676,12 +676,6 @@ async function runScript({ script, cwd, env, argv = ['--file'] }) {
   }
 }
 
-/** The item markdown files below `dir`, relative, sorted.
- * @param {string} dir @returns {Promise<string[]>} */
-async function itemsBelow(dir) {
-  return (await readdir(dir).catch(() => [])).filter((name) => name.endsWith('.md')).sort();
-}
-
 /**
  * Copy the report skill, the vocabulary it reads and the writer it files through into `root`, so
  * they can be run as a vendored copy that carries no install manifest of its own.
@@ -715,7 +709,7 @@ describe('staged install', () => {
     });
 
     assert.equal(run.exitCode, 0, run.stderr);
-    assert.equal((await itemsBelow(dest)).length, 1, run.stdout + run.stderr);
+    assert.equal((await itemFiles(dest)).length, 1, run.stdout + run.stderr);
     assert.match(run.stdout, new RegExp(`Filed: ${dest}/`));
     assert.equal(run.stdout.includes('issues/'), false, 'no issue may be opened');
   });
@@ -734,7 +728,7 @@ describe('staged install', () => {
     });
 
     assert.equal(run.exitCode, 0, run.stderr);
-    assert.equal((await itemsBelow(dest)).length, 1, run.stdout + run.stderr);
+    assert.equal((await itemFiles(dest)).length, 1, run.stdout + run.stderr);
     assert.match(run.stdout, new RegExp(`Filed: ${dest}/`));
     assert.equal(run.stdout.includes('issues/'), false, 'no issue may be opened');
   });
@@ -761,7 +755,7 @@ describe('staged install', () => {
     const run = await runScript({ script, cwd: root, env });
 
     assert.equal(run.exitCode, 0, run.stderr);
-    assert.equal((await itemsBelow(join(env.HOME, '.agent-cortex', 'feedback'))).length, 1, run.stdout);
+    assert.equal((await itemFiles(join(env.HOME, '.agent-cortex', 'feedback'))).length, 1, run.stdout);
     assert.match(run.stdout, /dest · default/);
     assert.equal(run.stdout.includes('acme/consumer'), false, 'a manifest must choose nothing');
   });

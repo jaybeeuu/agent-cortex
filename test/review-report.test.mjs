@@ -539,11 +539,24 @@ describe('filing', () => {
   });
 
   it('files into the directory --dir names, for that run only', async () => {
-    const { dir } = await filingDestination();
-    const { filed, stdout } = await report({ defects: [], argv: ['--file', '--dir', dir], env: {} });
+    const { dir: named } = await filingDestination();
+    const { dir: fromEnv, env } = await filingDestination();
 
-    assert.equal(filed, join(dir, (await itemFiles(dir))[0]));
-    assert.match(stdout, /dest · --dir/);
+    const withFlag = await report({ argv: ['--file', '--dir', named], env });
+
+    const namedItems = await itemFiles(named);
+    assert.equal(namedItems.length, 1, '--dir is the destination the item lands in');
+    assert.equal(withFlag.filed, join(named, namedItems[0]));
+    assert.match(withFlag.stdout, /dest · --dir/);
+    assert.deepEqual(await itemFiles(fromEnv), [], 'the environment destination loses to --dir');
+
+    const withoutFlag = await report({ argv: ['--file'], env });
+
+    const envItems = await itemFiles(fromEnv);
+    assert.equal(envItems.length, 1, 'a run without --dir returns to the default destination');
+    assert.equal(withoutFlag.filed, join(fromEnv, envItems[0]));
+    assert.match(withoutFlag.stdout, /dest · AGENT_CORTEX_FEEDBACK_DEST/);
+    assert.equal((await itemFiles(named)).length, 1, 'the --dir choice does not persist to the next run');
   });
 
   it('files one item per run when two runs report the same instant', async () => {
@@ -597,16 +610,6 @@ describe('filing', () => {
       report({ defects: [], argv: ['--file', '--repo', 'acme/widgets'], env }),
       /unknown argument: --repo/,
     );
-  });
-
-  it('writes one item per run, because a report is a dated snapshot', async () => {
-    const { dir, env } = await filingDestination();
-    const defects = [createBead({ id: 'bd-15.1', labels: ['defect:docs-drift'], parent: 'bd-15' })];
-
-    await report({ defects, argv: ['--file'], env });
-    await report({ defects, argv: ['--file'], env, now: new Date('2026-05-02T10:00:00Z') });
-
-    assert.equal((await itemFiles(dir)).length, 2, 'each snapshot is its own item');
   });
 
   it('names a project with no git remote by its directory', async () => {

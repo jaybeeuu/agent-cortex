@@ -140,10 +140,10 @@ Generated automatically by changesets. Do not edit `CHANGELOG.md` manually.
 
   | Group | The subject it owns |
   | --- | --- |
-  | `engineering/` | The coding loop and the instruments it runs: `implement-task`, `tdd`, `scan-secrets` |
+  | `engineering/` | The coding loop, the instruments it runs, and the practice they improve: `implement-task`, `tdd`, `scan-secrets` |
   | `planning/` | Scope, spec, and the decomposition of work |
   | `productivity/` | Workflow tooling an agent reaches for by itself |
-  | `review/` | Auditing and maintenance of the work and of the practice |
+  | `review/` | Auditing: examining the work produced and the practice followed, and reporting what is found |
   | `style/` | Conventions and standards for code and prose |
   | `workflow/` | Orchestration and pipeline machinery |
 

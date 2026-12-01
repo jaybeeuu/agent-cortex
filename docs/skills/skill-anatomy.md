@@ -36,8 +36,9 @@ calls it?** If another caller would force a rename, the name describes the calle
 skill: rename it now.
 
 The prefix rule has real exceptions, so treat a prefix as a consequence of the subject test and
-never as a requirement. A skill that reports the review that raised it keeps a `review-` name inside
-the group whose subject it shares.
+never as a requirement. A name may come from a caller when that caller is the subject: a skill about
+the review practice itself keeps its `review-` prefix in whichever group it sits, because the review
+is what it is about and not merely the moment it runs.
 
 ## Description format rules
 

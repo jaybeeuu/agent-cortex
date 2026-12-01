@@ -550,20 +550,26 @@ describe('cost', () => {
     });
   });
 
-  it('takes the highest session peak as the stage peak and the totals peak, never their sum', async () => {
+  it('folds two sessions into one stage and one totals: the higher peak, the earliest start and the latest end', async () => {
     const workspace = await tempRoot.createWorkspace();
     const root = join(workspace, 'pi-sessions');
     await writeSession({
       root,
       harness: 'pi',
       name: '2026-11-29T21-38-00-000Z_first-worker.jsonl',
-      entries: [usageEntry({ at: '2026-11-29T21:39:00.000Z', input: 100, totalTokens: 1000 })],
+      entries: [
+        usageEntry({ at: '2026-11-29T21:39:00.000Z', input: 100, totalTokens: 1000 }),
+        usageEntry({ at: '2026-11-29T21:44:00.000Z', input: 110, totalTokens: 4000 }),
+      ],
     });
     await writeSession({
       root,
       harness: 'pi',
-      name: '2026-11-29T21-40-00-000Z_second-worker.jsonl',
-      entries: [usageEntry({ at: '2026-11-29T21:41:00.000Z', input: 300, totalTokens: 3000 })],
+      name: '2026-11-29T21-48-00-000Z_second-worker.jsonl',
+      entries: [
+        usageEntry({ at: '2026-11-29T21:50:00.000Z', input: 300, totalTokens: 3000 }),
+        usageEntry({ at: '2026-11-29T21:53:00.000Z', input: 330, totalTokens: 6000 }),
+      ],
     });
 
     const model = await evidence({
@@ -571,18 +577,25 @@ describe('cost', () => {
         createBead({
           id: 'agnt-ctx-code',
           labels: ['stage:code'],
-          updated_at: '2026-11-29T21:50:00.000Z',
+          updated_at: '2026-11-29T21:55:00.000Z',
           notes: dispatchRecord({ at: '2026-11-29T21:37:00.000Z' }),
         }),
       ],
       argv: ['--pi-sessions', root],
     });
 
+    const stage = model.evidence.cost.stages[0];
     assert.equal(model.evidence.cost.sessions.length, 2);
-    assert.equal(model.evidence.cost.stages[0].sessions, 2);
-    assert.equal(model.evidence.cost.stages[0].billedTokens, 400);
-    assert.equal(model.evidence.cost.stages[0].peakContext, 3000);
-    assert.equal(model.evidence.totals.peakContext, 3000);
+    assert.equal(stage.sessions, 2);
+    assert.equal(stage.billedTokens, 840);
+    assert.equal(stage.peakContext, 6000);
+    assert.equal(stage.startedAt, '2026-11-29T21:39:00.000Z');
+    assert.equal(stage.endedAt, '2026-11-29T21:53:00.000Z');
+    assert.equal(stage.durationMs, 840000);
+    assert.equal(model.evidence.totals.peakContext, 6000);
+    assert.equal(model.evidence.totals.startedAt, '2026-11-29T21:39:00.000Z');
+    assert.equal(model.evidence.totals.endedAt, '2026-11-29T21:53:00.000Z');
+    assert.equal(model.evidence.totals.durationMs, 840000);
   });
 
   it('reports a session that covers two stage chores, costs neither stage and totals it once', async () => {
@@ -665,6 +678,7 @@ describe('cost', () => {
     assert.equal(session.endedAt, '2026-11-29T21:39:00.000Z');
     assert.equal(session.durationMs, 0);
     assert.equal(model.evidence.cost.stages[0].billedTokens, null);
+    assert.equal(model.evidence.cost.stages[0].usd, null);
   });
 
   it('says an attributed session carried no value, not that no session is attributed to the feature', async () => {

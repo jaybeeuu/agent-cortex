@@ -152,13 +152,21 @@ Generated automatically by changesets. Do not edit `CHANGELOG.md` manually.
   skill (the directory move is its own change). `scan-secrets` left `review/` for `engineering/`
   because the secret scan is a pre-commit instrument that review happens to call.
 - A skill that reads a document names it with a `{{PATH:...}}` token, never a repo-relative path:
-  the token map's `docs/` entries are exactly the documents an install ships, and
+  every `paths` entry whose file sits under `docs/` or `scripts/lib/` is a file an install ships, and
   `test/installed-docs.test.mjs` fails when a rendered skill names a repository doc the install does
   not contain. A skill that runs a bundled script names it the same way, as
   `{{PATH:skills/<group>/<name>/<file>}}`, and never searches the filesystem for it: the staged
   install sits under a different root on every machine, so the authored path shape says nothing
   about the resolved one. `test/rendered-paths-resolve.test.mjs` resolves each rendered row against
   both staged installs, which is why `scan-secrets` reaches its installer without a `find`.
+- **One `paths` row ships a file no token names.** `feedback_writer` and `feedback_writer_scalar`
+  exist only so `scripts/lib/feedback.mjs` and `scripts/lib/yaml-scalar.mjs` reach an install; no
+  `{{PATH:...}}` token references either row. The fork is JavaScript itself: an authored `import`
+  specifier is resolved by node at run time, not by the composer at install time, so it cannot be
+  token-substituted, and the install root differs per machine. `review-report`'s `report.mjs`
+  therefore imports the writer by walking up from its own path until the package root is found,
+  which is the one filesystem search the rule above forbids everywhere else. A second renderer, or
+  a second copy of the shared module, is the drift those rows exist to prevent.
 
 ## Agent Conventions
 

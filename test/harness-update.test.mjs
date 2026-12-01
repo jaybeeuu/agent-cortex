@@ -49,7 +49,7 @@ function createClaudeResult(overrides = {}) {
     marketplaceManifest: {},
     agents: ["plan", "ralph"],
     skills: { names: ["tdd", "grill-me"], md: 5, files: 7, dir: "/home/.agent-cortex/claude/skills" },
-    docs: { files: ["docs/skills/skill-anatomy.md"], dir: "/home/.agent-cortex/claude/docs" },
+    shipped: { files: ["docs/skills/skill-anatomy.md", "scripts/lib/feedback.mjs", "scripts/lib/yaml-scalar.mjs"] },
     formula: { action: "unchanged", path: "/project/.beads/formulas/pipeline.formula.json", message: "current" },
     hooks: true,
     hookFiles: ["notify.mjs"],
@@ -73,7 +73,7 @@ function createPiResult(overrides = {}) {
     output: "/home/.agent-cortex/pi",
     agents: [{ name: "ralph", filePath: "/home/.agent-cortex/pi/agents/ralph.agent.md" }],
     skills: { skills: 34, md: 72, files: 90, dir: "/home/.agent-cortex/pi/skills" },
-    docs: { files: ["docs/skills/skill-anatomy.md"], dir: "/home/.agent-cortex/pi/docs" },
+    shipped: { files: ["docs/skills/skill-anatomy.md", "scripts/lib/feedback.mjs", "scripts/lib/yaml-scalar.mjs"] },
     formula: { action: "unchanged", path: "/project/.beads/formulas/pipeline.formula.json", message: "current" },
     extensions: { files: 60, dir: "/home/.agent-cortex/pi/extensions" },
     packages: {

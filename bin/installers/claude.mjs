@@ -26,10 +26,16 @@
 //                                           resolves in the plugin.
 //   <output>/docs/...                       documents the skills read after
 //                                           install (docs/skills/skill-anatomy.md),
-//                                           copied verbatim once per install — a
-//                                           skill names them by {{PATH:key}}, so
-//                                           the token map decides both location
+//                                           copied verbatim at their
+//                                           package-relative path — a skill
+//                                           names them by {{PATH:key}}, so the
+//                                           token map decides both location
 //                                           and shipment
+//   <output>/scripts/lib/...                shared modules a shipped skill
+//                                           script runs (feedback.mjs,
+//                                           yaml-scalar.mjs), copied the same
+//                                           way — a JS import cannot be
+//                                           token-substituted at install time
 //   <output>/hooks.json + hooks/<scripts>   from hooks/claude/ (support files
 //                                           referenced via ${CLAUDE_PLUGIN_ROOT})
 //   <output>/.mcp.json + scripts/           hand-authored extras copied from
@@ -75,7 +81,7 @@ import { join, dirname, basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
 import { composeAgent, isAllTools, loadTokenMap, substituteTokens, translateToolList } from "../../scripts/lib/compose-agent.mjs";
-import { installDocs } from "../../scripts/lib/docs.mjs";
+import { installShippedFiles } from "../../scripts/lib/docs.mjs";
 import { isDirectory, isFile } from "../../scripts/lib/fs.mjs";
 import { normaliseRepository } from "../../scripts/lib/manifest.mjs";
 import { copyPipelineFormula } from "../../scripts/lib/pipeline-formula.mjs";
@@ -728,7 +734,7 @@ async function isSymlink(filePath) {
  * @property {object | null} marketplaceManifest
  * @property {string[]} agents
  * @property {{ names: string[], md: number, files: number, dir: string }} skills
- * @property {{ files: string[], dir: string }} docs
+ * @property {{ files: string[] }} shipped
  * @property {import("../../scripts/lib/pipeline-formula.mjs").FormulaCopy} formula
  * @property {boolean} hooks
  * @property {string[]} hookFiles
@@ -825,7 +831,7 @@ export async function installClaude({ root = PACKAGE_ROOT, output, dryRun = fals
   const agents = await buildAgents(root, { pluginRoot: rootPlugin, tokenMap, warn: warnSink });
   const skillOut = join(out, "skills");
   const skills = await buildSkills(root, skillOut, { dryRun, pluginRoot: rootPlugin, tokenMap, warn: warnSink });
-  const docs = await installDocs({ root, output: out, dryRun, tokenMap });
+  const shipped = await installShippedFiles({ root, output: out, dryRun, tokenMap });
   // A plain install writes the pipeline formula into the project it is run from;
   // `--output` is generate-only and writes nothing outside its own tree.
   const formula = await copyPipelineFormula({
@@ -848,7 +854,7 @@ export async function installClaude({ root = PACKAGE_ROOT, output, dryRun = fals
     pluginVersion: JSON.parse(pluginJson).version,
     agents: agents.files.map((f) => f.file.replace(/\.md$/, "")),
     skills: { names: skills.names, md: skills.md, files: skills.files, dir: skillOut },
-    docs,
+    shipped,
     formula,
     hooks: hooksJson !== null,
     hookFiles: hookFiles.map((f) => f.rel),
@@ -863,7 +869,7 @@ export async function installClaude({ root = PACKAGE_ROOT, output, dryRun = fals
     console.log(`DRY-RUN — would generate into ${out}, no files written:`);
     console.log(`  agents: ${summary.agents.join(", ")}`);
     console.log(`  skills: ${summary.skills.names.length} copied → ${skillOut}/<name>/ (token-substituted)`);
-    if (docs.files.length) console.log(`  docs: ${docs.files.join(", ")} → ${docs.dir}/ (verbatim copies)`);
+    if (shipped.files.length) console.log(`  shipped files: ${shipped.files.join(", ")} (verbatim copies under ${out}/)`);
     if (formula.path !== null) console.log(`  pipeline formula: ${formula.message}`);
     console.log(`  .claude-plugin/plugin.json (version ${JSON.parse(pluginJson).version})`);
     if (isDefaultInstall && manifestPath) {
@@ -895,7 +901,8 @@ export async function installClaude({ root = PACKAGE_ROOT, output, dryRun = fals
   console.log(
     `Copied ${summary.skills.names.length} skill(s) → ${skillOut}/<name>/ (token-substituted, no symlinks)`,
   );
-  if (docs.files.length) console.log(`Copied ${docs.files.length} doc(s) → ${docs.dir}/ (verbatim)`);
+  if (shipped.files.length)
+    console.log(`Copied ${shipped.files.length} shipped file(s) → ${out}/ (verbatim): ${shipped.files.join(", ")}`);
   if (formula.path !== null) console.log(formula.message);
 
   await mkdir(join(out, ".claude-plugin"), { recursive: true });

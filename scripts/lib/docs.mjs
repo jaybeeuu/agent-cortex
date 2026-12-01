@@ -51,11 +51,16 @@ export function shippedFiles(tokenMap) {
  * Copy every shipped file from the package root into the staged tree, at the same
  * relative path. A missing source is a hard error: the token map points a skill
  * at a file the install would otherwise not contain.
+ *
+ * There is no single destination to return: `files` is what the caller reports,
+ * and each entry is both the package-relative source and the install-relative
+ * destination, so a `docs/` file and a `scripts/lib/` module land at their own
+ * paths under `output`.
  * @param {{ root: string, output: string, dryRun?: boolean,
  *           tokenMap: import("./compose-agent.mjs").TokenMap }} options
- * @returns {Promise<{ files: string[], dir: string }>}
+ * @returns {Promise<{ files: string[] }>}
  */
-export async function installDocs({ root, output, dryRun = false, tokenMap }) {
+export async function installShippedFiles({ root, output, dryRun = false, tokenMap }) {
   /** @type {string[]} */
   const files = [];
   for (const relative of shippedFiles(tokenMap)) {
@@ -72,5 +77,5 @@ export async function installDocs({ root, output, dryRun = false, tokenMap }) {
     }
     files.push(relative);
   }
-  return { files, dir: join(output, "docs") };
+  return { files };
 }

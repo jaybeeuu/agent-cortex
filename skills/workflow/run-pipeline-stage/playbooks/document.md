@@ -2,13 +2,19 @@
 
 ## Stage Instructions
 
-1. Invoke the `style-documentation` skill before making documentation changes.
+1. Documentation has two layers, and this stage applies both. Route the stage through these skills:
+   - `style-documentation` — what to document, and whether to document it at all. Invoke it first.
+   - `style-comms` — the prose of the human layer: tone, structure, and concision.
+   - `writing-for-agents` — any document an agent reads, `AGENTS.md` and skills above all.
+   - `maintain-agent-docs` — run it when the change touched `AGENTS.md` or `docs/`; drift there is the
+     failure this stage exists to catch.
 2. Update docs only when changes introduce:
    - a key decision,
-   - macro-level behavior change,
+   - macro-level behaviour change,
    - a lasting constraint/trade-off.
 3. Prefer updating existing docs; create new docs only when no suitable home exists.
-4. Do not modify source code in this stage.
+4. Change nothing when no decision or macro behaviour changed: doing nothing is a correct outcome.
+5. Do not modify source code in this stage.
 
 ## PR readiness — current with its base
 

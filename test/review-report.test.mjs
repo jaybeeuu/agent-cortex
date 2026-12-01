@@ -546,6 +546,50 @@ describe('filing', () => {
     assert.match(stdout, /dest · --dir/);
   });
 
+  it('files one item per run when two runs report the same instant', async () => {
+    const { dir, env } = await filingDestination();
+    const defects = [createBead({ id: 'bd-16.1', labels: ['defect:docs-drift'], parent: 'bd-16' })];
+
+    const first = await report({ defects, argv: ['--file'], env });
+    const second = await report({ defects, argv: ['--file'], env });
+
+    assert.equal((await itemFiles(dir)).length, 2, 'a repeated instant is still a second filing');
+    assert.notEqual(second.filed, first.filed);
+  });
+
+  it("prints the writer's refusal in one line and keeps the writer's exit code", async () => {
+    const root = await tempRoot.createWorkspace();
+    const script = await vendorSkill(root);
+    const env = await makeStubs(root);
+
+    const refusals = [
+      { dest: 'not a dir', reason: /Unsupported destination "not a dir"/ },
+      { dest: 'issues:acme/widgets', reason: /Refusing AGENT_CORTEX_FEEDBACK_DEST/ },
+    ];
+    for (const { dest, reason } of refusals) {
+      const run = await runScript({ script, cwd: root, env: { ...env, AGENT_CORTEX_FEEDBACK_DEST: dest } });
+
+      assert.equal(run.exitCode, 2, `AGENT_CORTEX_FEEDBACK_DEST=${dest}: ${run.stderr}`);
+      assert.equal(run.stderr.trimEnd().split('\n').length, 1, `one line, no stack trace: ${run.stderr}`);
+      assert.match(run.stderr, reason);
+      assert.match(run.stdout, /Defect report — acme\/widgets/);
+    }
+  });
+
+  it('keeps the exit code of a destination config it cannot parse', async () => {
+    const root = await tempRoot.createWorkspace();
+    const script = await vendorSkill(root);
+    const env = await makeStubs(root);
+    await mkdir(join(env.HOME, '.agent-cortex'), { recursive: true });
+    await writeFile(join(env.HOME, '.agent-cortex', 'feedback.json'), 'not json\n');
+
+    const run = await runScript({ script, cwd: root, env });
+
+    assert.equal(run.exitCode, 2, run.stderr);
+    assert.equal(run.stderr.trimEnd().split('\n').length, 1, `one line, no stack trace: ${run.stderr}`);
+    assert.match(run.stderr, /^review-report: .*feedback\.json is not JSON/);
+  });
+
   it('refuses --repo, which no longer chooses a destination', async () => {
     const { env } = await filingDestination();
 

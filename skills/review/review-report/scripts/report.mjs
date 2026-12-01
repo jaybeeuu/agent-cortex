@@ -123,13 +123,15 @@ export const DEFECT_OWNERS = {
 /** A usage mistake: the caller asked for something malformed. Exit code 2. */
 export class UsageError extends Error {}
 
-/** A read, a write or a filing that failed for good. Exit code 1. */
+/** A read, a write or a filing that failed for good. Exit code 1 unless the failure it carries
+ * chose one of its own, as the feedback writer's refusals do. */
 export class ReportError extends Error {
-  /** @param {string} message @param {{ step?: string }} [detail] */
-  constructor(message, { step } = {}) {
+  /** @param {string} message @param {{ step?: string, exitCode?: number }} [detail] */
+  constructor(message, { step, exitCode } = {}) {
     super(message);
     this.name = 'ReportError';
     this.step = step ?? 'report';
+    this.exitCode = exitCode ?? 1;
   }
 }
 
@@ -1113,27 +1115,40 @@ export async function runCli(argv, deps = {}) {
       await import(pathToFileURL(await locateWriter(scriptPath)).href)
     );
     const homeDir = deps.homeDir ?? homedir();
-    const destination =
-      options.dir === null
-        ? await writer.resolveDestination(deps.env ?? process.env, homeDir)
-        : writer.directoryDestination(options.dir, homeDir);
-    const item = {
-      title: `Defect report — ${model.project} — ${generatedAt}`,
-      date: generatedAt,
-      source: 'review-report',
-      area: model.project,
-      // A report measures a project's review practice; it claims no single severity.
-      severity: 'low',
-      message: report,
-    };
-    const result = await writer.fileFeedback(item, destination);
-    filed = result.path;
-    const filedLine =
-      `Filed: ${result.path}\n` +
-      `  mode · ${result.created ? 'new item' : 'appended to the existing item'}\n` +
-      `  dest · ${destination.source}\n`;
-    stdout += filedLine;
-    write(filedLine);
+    try {
+      const destination =
+        options.dir === null
+          ? await writer.resolveDestination(deps.env ?? process.env, homeDir)
+          : writer.directoryDestination(options.dir, homeDir);
+      const item = {
+        title: `Defect report — ${model.project} — ${generatedAt}`,
+        date: generatedAt,
+        source: 'review-report',
+        area: model.project,
+        // A report measures a project's review practice; it claims no single severity.
+        severity: 'low',
+        message: report,
+      };
+      // A report is a dated snapshot with no `## Evidence` section, so a recurrence is not
+      // something its body can hold: a run files its own item, and a repeated instant files a
+      // second one rather than failing on an item shape that cannot be a recurrence target.
+      const result = await writer.fileFeedback(item, destination, { newItem: true });
+      filed = result.path;
+      const filedLine =
+        `Filed: ${result.path}\n` +
+        `  mode · ${result.created ? 'new item' : 'appended to the existing item'}\n` +
+        `  dest · ${destination.source}\n`;
+      stdout += filedLine;
+      write(filedLine);
+    } catch (error) {
+      // The writer writes its refusals for a reader and chooses the exit code that separates a
+      // usage mistake from an I/O failure. Pass one on as a one-line report error, keeping that
+      // code, rather than letting it escape as a stack trace with the code lost.
+      if (error instanceof writer.FeedbackError) {
+        throw new ReportError(error.message, { step: 'filing', exitCode: error.exitCode });
+      }
+      throw error;
+    }
   }
 
   return { stdout, model, filed };
@@ -1175,7 +1190,7 @@ export async function main(argv) {
     }
     if (error instanceof ReportError) {
       process.stderr.write(`review-report: ${error.message}\n`);
-      return 1;
+      return error.exitCode;
     }
     throw error;
   }

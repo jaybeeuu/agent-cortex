@@ -352,32 +352,39 @@ async function prepareDirectory(dir) {
  * `<date>-<area>-<title>.md`, with a numeric suffix when a different title slugs to
  * a name that is taken.
  *
+ * `newItem` is for the caller whose body is not a finding: a recurrence is recorded
+ * in `## Evidence`, so a body with no such section can never be one. That caller
+ * files a fresh item even where the title and area are already there, and the
+ * numeric suffix keeps the two files apart.
+ *
  * `fetch` is the module's only network seam. This function never calls it: it is
  * accepted here so a later adapter has to take the caller's network function
  * instead of reaching for the global, and the test files an item with it replaced
  * by a thrower in a process where no network module resolves.
  * @param {FeedbackItem} item
  * @param {FeedbackDestination} destination
- * @param {{ fetch?: typeof fetch }} [options]
+ * @param {{ fetch?: typeof fetch, newItem?: boolean }} [options]
  * @returns {Promise<{ path: string, created: boolean }>} The file touched and whether it was new
  */
-export async function fileFeedback(item, destination, { fetch = globalThis.fetch } = {}) {
+export async function fileFeedback(item, destination, { fetch = globalThis.fetch, newItem = false } = {}) {
   void fetch;
 
   const dir = resolve(destination.path);
   await prepareDirectory(dir);
   const names = (await readdir(dir)).filter((name) => name.endsWith(".md")).sort();
 
-  for (const name of names) {
-    const path = join(dir, name);
-    const text = await readFile(path, "utf8").catch(() => undefined);
-    if (text === undefined) continue;
-    const fields = readFrontMatter(text);
-    if (fields.title !== item.title || fields.area !== item.area) continue;
+  if (!newItem) {
+    for (const name of names) {
+      const path = join(dir, name);
+      const text = await readFile(path, "utf8").catch(() => undefined);
+      if (text === undefined) continue;
+      const fields = readFrontMatter(text);
+      if (fields.title !== item.title || fields.area !== item.area) continue;
 
-    const updated = appendEvidenceLine(text, `- ${item.date} — filed again (source: ${item.source}).`);
-    await writeItem(path, updated);
-    return { path, created: false };
+      const updated = appendEvidenceLine(text, `- ${item.date} — filed again (source: ${item.source}).`);
+      await writeItem(path, updated);
+      return { path, created: false };
+    }
   }
 
   const slug = slugify(`${item.date.slice(0, 10)}-${item.area}-${item.title}`);

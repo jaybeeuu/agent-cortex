@@ -207,6 +207,22 @@ describe("fileFeedback", () => {
     );
   });
 
+  it("files a new item when the caller asks for one, rather than appending to the item already there", async () => {
+    const destination = await createDestination();
+    const snapshot = createItem({
+      title: "Defect report — acme/widgets — 2026-05-01T10:00:00Z",
+      message: "Defect report — acme/widgets\nReported 2026-05-01T10:00:00Z.\n",
+    });
+    const first = await fileFeedback(snapshot, destination);
+
+    const second = await fileFeedback(snapshot, destination, { newItem: true });
+
+    assert.equal((await itemFiles(destination.path)).length, 2, "the second filing is its own item");
+    assert.match(second.path, /-2\.md$/);
+    assert.notEqual(second.path, first.path);
+    assert.equal(second.created, true);
+  });
+
   it("adds a numeric suffix when two titles share a slug", async () => {
     const destination = await createDestination();
 

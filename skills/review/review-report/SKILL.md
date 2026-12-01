@@ -118,7 +118,9 @@ moment, never the whole history. The trend compares snapshots, and the report sa
    so a report and a hand-filed finding render one shape. It opens no issue, pushes nothing and
    reaches no network: a finding is a local file.
 
-   The run prints the path it wrote and the setting that chose the destination.
+   The run prints the path it wrote and the setting that chose the destination. Each run files
+   its own item, because a report is a dated snapshot: a second run at the same instant files a
+   second item rather than appending to the first.
 
    `--file` with `--json` prints the model and then appends the `Filed: <path>` lines, so that stdout
    is no longer parseable JSON. Write from a text run, or read the path from the last line and drop

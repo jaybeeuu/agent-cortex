@@ -60,11 +60,14 @@ bead reads "blocked by `<target>`: [open]" while the same command lists `<target
 that cause in two other commands: `bd dep tree <blocked-bead>` for the edge type, shown as
 `[waits-for]`, and `bd children <target>` for the open child that holds the gate.
 
-**Parenting rule.** Parent a deliverable to an epic only when the epic is itself ready. If the epic
-waits on an open `blocks` dependency, its children are undispatchable: close that blocker first, or
-leave the bead parentless and record why with `bd note`. Never unparent a live bead to work around
-readiness without recording it, because the trail is the only place a later reader learns the bead
-was reparented for dispatch.
+**Parenting rule.** Parent a deliverable to an epic only when the epic is not itself blocked — its
+own `is_blocked` flag is clear. Do not test `bd ready` on the epic instead: that list also excludes
+`in_progress`, `deferred` and `hooked` beads, so it is stricter than the block test, and an epic in
+any of those states still leaves its children dispatchable. If the epic waits on an open `blocks`
+dependency, its children are undispatchable: close that blocker first, or leave the bead parentless
+and record why with `bd note`. Never unparent a live bead to work around readiness without
+recording it, because the trail is the only place a later reader learns the bead was reparented for
+dispatch.
 
 Holds on bd 1.3.1 and 1.3.2.
 

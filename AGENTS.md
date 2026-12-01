@@ -152,13 +152,28 @@ Generated automatically by changesets. Do not edit `CHANGELOG.md` manually.
   skill (the directory move is its own change). `scan-secrets` left `review/` for `engineering/`
   because the secret scan is a pre-commit instrument that review happens to call.
 - A skill that reads a document names it with a `{{PATH:...}}` token, never a repo-relative path:
-  the token map's `docs/` entries are exactly the documents an install ships, and
+  every `paths` entry whose file sits under `docs/` or `scripts/lib/` is a file an install ships, and
   `test/installed-docs.test.mjs` fails when a rendered skill names a repository doc the install does
   not contain. A skill that runs a bundled script names it the same way, as
   `{{PATH:skills/<group>/<name>/<file>}}`, and never searches the filesystem for it: the staged
   install sits under a different root on every machine, so the authored path shape says nothing
   about the resolved one. `test/rendered-paths-resolve.test.mjs` resolves each rendered row against
   both staged installs, which is why `scan-secrets` reaches its installer without a `find`.
+- **`report.mjs` searches the filesystem twice, and both searches are recorded forks.** An install
+  puts these files at a different depth from the authored tree — pi keeps `skills/<group>/<name>/`,
+  claude flattens it to `skills/<name>/` — so neither an authored specifier nor a rendered path
+  resolves on every copy.
+  - `locateWriter` walks up from the script's own path for `scripts/lib/feedback.mjs`, which it
+    imports at run time. The `feedback_writer` and `feedback_writer_scalar` `paths` rows exist only
+    to ship that module and `scripts/lib/yaml-scalar.mjs`; no `{{PATH:...}}` token names either.
+    The fork is JavaScript itself: an authored `import` specifier is resolved by node at run time,
+    not by the composer at install time, so it cannot be token-substituted. A second renderer, or
+    a second copy of the shared module, is the drift those rows exist to prevent.
+  - `vocabularyMarkdown` walks up from the same path for `review-defects/SKILL.md` and parses its
+    table at run time. That is the recorded fork of the `{{PATH:...}}` rule above: a token renders
+    one install's absolute path at install time, while the walk also reaches the copy
+    `test/review-report.test.mjs` vendors into a temp root. One vocabulary file serves the authored
+    tree, both installs and that copy, so no install carries its own.
 
 ## Agent Conventions
 
@@ -188,8 +203,8 @@ Generated automatically by changesets. Do not edit `CHANGELOG.md` manually.
   `ralph` included, composes from its `claude/` harness dir).
 - The pi package is materialised by `bin/installers/pi.mjs`: `agent-cortex install pi` stages a
   self-contained pi package in `~/.agent-cortex/pi` (manifest, flat rendered agents, token-substituted
-  skills, the bundled docs that skills read, a copy of `extensions/`, `token-map.json`, and the bundled
-  `pi.packages` closure under
+  skills, the bundled docs and `scripts/lib/` modules the skills read or run, a copy of `extensions/`,
+  `token-map.json`, and the bundled `pi.packages` closure under
   `node_modules/`) and registers that directory with pi through the `pi` CLI — pi's own
   `~/.pi/agent/settings.json` is read, never written. `--output <dir>` stages only (no registration,
   no sweep) and `--dry-run` reports the plan. Once registration succeeds, a one-shot migration sweeps

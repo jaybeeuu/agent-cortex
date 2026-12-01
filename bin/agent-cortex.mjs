@@ -495,8 +495,10 @@ function printPiInstall(result) {
     process.stdout.write(`  ✓ ${agent.name}.agent.md → ${agent.filePath}\n`);
   }
   process.stdout.write(`  ✓ Substituted ${result.skills.md} markdown file(s) across ${result.skills.skills} skill(s) → ${result.skills.dir}\n`);
-  if (result.docs.files.length > 0) {
-    process.stdout.write(`  ✓ Copied ${result.docs.files.length} doc(s) → ${result.docs.dir}\n`);
+  if (result.shipped.files.length > 0) {
+    process.stdout.write(
+      `  ✓ Copied ${result.shipped.files.length} shipped file(s) → ${result.output}/ (verbatim): ${result.shipped.files.join(", ")}\n`,
+    );
   }
   process.stdout.write(`  ✓ Copied ${result.extensions.files} extension file(s) → ${result.extensions.dir}\n`);
   if (result.formula.path !== null) {

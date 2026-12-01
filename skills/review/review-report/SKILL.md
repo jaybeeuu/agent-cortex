@@ -1,13 +1,13 @@
 ---
 name: review-report
-description: Reports the defect classes a project's reviews recorded and the lens behind each, with the pipeline's first-pass review rate, fix rounds per stage and the change since the previous report, and files that report upstream. Use when you ask "what keeps failing", "which lens keeps rejecting", "defect report", "which skill should change", or "file this as package feedback".
+description: Reports the defect classes a project's reviews recorded and the lens behind each, with the pipeline's first-pass review rate, fix rounds per stage and the change since the previous report, and writes a copy of that report as one local feedback item. Use when you ask "what keeps failing", "which lens keeps rejecting", "defect report", "which skill should change", or "file this as package feedback".
 ---
 
 # Review report
 
 `review-defects` gives every rejection one class, so rejections become countable. This skill counts
 them: one report naming which classes recur, the shipped skill that owns each failing rule, and the
-pipeline's own rate — then, as a separate step, files that report upstream.
+pipeline's own rate — then, as a separate step, writes a copy as one local feedback item.
 
 ## When to use
 
@@ -15,7 +15,7 @@ pipeline's own rate — then, as a separate step, files that report upstream.
 - Deciding which shipped skill to change, because a class keeps appearing.
 - Seeing which review lens keeps rejecting, because a lens that dominates points at its brief rather
   than at the beads it rejected.
-- Filing package feedback against the tool the project runs on.
+- Keeping a copy of the report as package feedback for the tool the project runs on.
 - Checking whether the review gate is improving, without reading closed beads one at a time.
 
 ## When NOT to use
@@ -108,45 +108,48 @@ moment, never the whole history. The trend compares snapshots, and the report sa
 
 4. Read the report before it leaves the machine. The default run writes nothing and calls nothing.
 
-5. File it, once you have read it:
+5. Keep a copy as a local feedback item, once you have read it:
 
    ```bash
    node <review-report-scripts>/report.mjs --file
    ```
 
-   `--file` is the only networked step, and it runs `gh issue create` — no push, no pull request, no
-   merge, and nothing written to the repository it files against.
+   `--file` writes one item through `scripts/lib/feedback.mjs`, the writer `ctx feedback` also uses,
+   so a report and a hand-filed finding render one shape. It opens no issue, pushes nothing and
+   reaches no network: a finding is a local file.
 
-   `--file` with `--json` prints the model and then appends the `Filed: <url>` line, so that stdout is
-   no longer parseable JSON. File from a text run, or read the URL from the last line and drop it.
+   The run prints the path it wrote and the setting that chose the destination. Each run files
+   its own item, because a report is a dated snapshot: a second run at the same instant files a
+   second item rather than appending to the first.
 
-## Choosing the feedback repository
+   `--file` with `--json` prints the model and then appends the `Filed: <path>` lines, so that stdout
+   is no longer parseable JSON. Write from a text run, or read the path from the last line and drop
+   it.
 
-The repository is configuration, resolved in this order:
+## Where a filed copy goes
 
-1. `--repo <owner/name>`.
-2. `AGENT_CORTEX_FEEDBACK_REPO` in the environment.
-3. The `repository` field of the manifest the running install ships — the `package.json` of the
-   package `install pi` stages, or the `.claude-plugin/plugin.json` of the plugin `install claude`
-   stages. A manifest is read only when its `name` is one of this package's three shipped identities
-   — `PACKAGE_NAME` and `STAGED_PACKAGE_NAME` for the pi manifest, `PLUGIN_NAME` for the claude one,
-   all in `scripts/report.mjs` — so a consuming project's own manifest is never filed against.
+`--file` chooses no destination of its own. It uses the feedback writer's resolution, so a copy
+lands wherever a hand-filed finding would:
 
-No repository slug is hardcoded, so an install files feedback to the package it was installed from.
-Both installs declare that field, so `--file` needs no further configuration. A copy that carries
-no such manifest — vendored into a project by hand, for example — cannot resolve one: `--file` then
-fails with a message naming `--repo` and the environment variable, and the report is printed first,
+1. `--dir <path>`, for this run only.
+2. `AGENT_CORTEX_FEEDBACK_DEST`, when set, as `dir:<path>`.
+3. `~/.agent-cortex/feedback.json`, when it exists, holding `{ "dest": "dir:<path>" }`.
+4. The default directory, `~/.agent-cortex/feedback/`.
+
+No repository slug, hostname or path is hardcoded, and no manifest is read. An install therefore
+files with no configuration, and a copy that carries no manifest files just as well. A value the
+writer cannot understand refuses the run with the setting named, and the report is printed first,
 so the measurement is never lost.
 
 ## Verification checklist
 
 - [ ] The report printed counts that you can reproduce with the same queries by hand.
 - [ ] Every top class named an owning skill, and one example bead id.
-- [ ] The report was read before `--file` ran, and `--file` ran only if filing was wanted.
+- [ ] The report was read before `--file` ran, and `--file` ran only if a copy was wanted.
 - [ ] Every lens count was the sum of the classes its column names, and `unclassified` was printed
       apart from the lenses.
 - [ ] With no labels or no baseline, the report said so instead of printing a trend.
-- [ ] Nothing was pushed and no pull request was opened against the feedback repository.
+- [ ] Nothing was pushed, opened or published, and the reply states the item path `--file` printed.
 
 ## See Also
 

@@ -29,12 +29,18 @@ bd update <id> --claim
 
 A `parent-child` edge does not block a bead on its own. It blocks when the parent is blocked, and
 the block reaches every descendant. `bd` stores readiness as a derived `is_blocked` flag and sets
-it from an open `blocks` dependency, or from a parent whose flag is already set. The second rule
-repeats at each level, so a grandchild of a blocked epic is blocked too.
+it from one of three conditions, per `internal/storage/issueops/blocked_state.go`: an open `blocks`
+or `conditional-blocks` dependency, a parent whose own flag is already set, or an open `waits-for`
+gate. The second condition repeats at each level, so a grandchild of a blocked epic is blocked too.
 
-Only `blocks`, `conditional-blocks` and `waits-for` create a block. `related`, `tracks`,
-`discovered-from` and `supersedes` never do. A closed or pinned parent never blocks its children,
-and the parent's own `blocked` or `deferred` status does not block them either.
+`blocks` and `conditional-blocks` block while the target is open and not pinned. `waits-for` is
+different: it gates on the target's `parent-child` children, never on the target itself. A waiter on
+a childless target stays ready. A waiter on a target with an open child does not, even when that
+target is pinned, and a closed or pinned child does not hold the gate. Every other type is inert on
+its own. `parent-child` blocks only through the parent's flag, and `related`, `tracks`,
+`discovered-from`, `until`, `caused-by`, `validates`, `relates-to` and `supersedes` never block. A
+closed or pinned parent never blocks its children, and the parent's own `blocked` or `deferred`
+status does not block them either.
 
 So a bead leaves `bd ready` because its epic waits on something, not because of anything on the
 bead itself. `bd blocked` names only the parent — "Blocked by 1 open dependencies: [epic]" — which

@@ -35,20 +35,30 @@ gate. The second condition repeats at each level, so a grandchild of a blocked e
 
 `blocks` and `conditional-blocks` block while the target is open and not pinned. `waits-for` is
 different: it gates on the target's `parent-child` children, never on the target itself. A waiter on
-a childless target stays ready. A waiter on a target with an open child does not, even when that
-target is pinned, and a closed or pinned child does not hold the gate. Every other type is inert on
-its own. `parent-child` blocks only through the parent's flag, and `related`, `tracks`,
-`discovered-from`, `until`, `caused-by`, `validates`, `relates-to` and `supersedes` never block. A
-closed or pinned parent never blocks its children, and the parent's own `blocked` or `deferred`
-status does not block them either.
+a childless target stays ready, even when that target is pinned, and a closed or pinned child never
+holds the gate. The gate kind, set by `--waits-for-gate` on `bd create`, decides what opens it.
+Under `all-children`, the default, the gate holds while any child is open and not pinned, so it
+opens only once every child is closed or pinned. Under `any-children` the gate opens as soon as one
+child closes, and an open sibling does not hold it. Every other type is inert on its own.
+`parent-child` blocks only through the parent's flag, and `related`, `tracks`, `discovered-from`,
+`until`, `caused-by`, `validates`, `relates-to` and `supersedes` never block. A closed or pinned
+parent never blocks its children, and the parent's own `blocked` or `deferred` status does not block
+them either.
 
 So a bead leaves `bd ready` because its epic waits on something, not because of anything on the
 bead itself. `bd blocked` names only the parent — "Blocked by 1 open dependencies: [epic]" — which
-reads as though the open parent were the cause. Ask for the chain instead:
+reads as though the open parent were the cause. `bd ready --explain` prints the chain when the
+parent's own `blocks` or `conditional-blocks` dependency is the cause:
 
 ```bash
 bd ready --explain     # child <- parent <- the open blocker that started it
 ```
+
+It cannot reveal a `waits-for` gate. On a gate-caused block it prints a contradiction: the blocked
+bead reads "blocked by `<target>`: [open]" while the same command lists `<target>` under
+"Ready — no blocking dependencies". Neither the gate nor the open child that holds it appears. Read
+that cause in two other commands: `bd dep tree <blocked-bead>` for the edge type, shown as
+`[waits-for]`, and `bd children <target>` for the open child that holds the gate.
 
 **Parenting rule.** Parent a deliverable to an epic only when the epic is itself ready. If the epic
 waits on an open `blocks` dependency, its children are undispatchable: close that blocker first, or

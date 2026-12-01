@@ -971,10 +971,15 @@ export async function resolveCost({ sessions, children }) {
     stageCosts.push({ stage, bead: child.id, sessions: attributed?.length ?? 0, ...merged });
   }
 
+  // A feature with no session at all and a feature whose one session carried nothing are two
+  // different absences, so the totals name the one that applies, exactly as the stage path does.
+  const totalsAbsent =
+    sessionCosts.length === 0 ? 'no session is attributed to this feature' : 'no attributed session carried a value';
+
   return {
     cost: { sessions: sessionCosts, stages: stageCosts, violations },
     totals: {
-      ...aggregate(sessionCosts, 'no session is attributed to this feature'),
+      ...aggregate(sessionCosts, totalsAbsent),
       sessions: sessionCosts.length,
       violations: violations.length,
     },

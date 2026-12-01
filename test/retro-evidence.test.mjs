@@ -550,6 +550,41 @@ describe('cost', () => {
     });
   });
 
+  it('takes the highest session peak as the stage peak and the totals peak, never their sum', async () => {
+    const workspace = await tempRoot.createWorkspace();
+    const root = join(workspace, 'pi-sessions');
+    await writeSession({
+      root,
+      harness: 'pi',
+      name: '2026-11-29T21-38-00-000Z_first-worker.jsonl',
+      entries: [usageEntry({ at: '2026-11-29T21:39:00.000Z', input: 100, totalTokens: 1000 })],
+    });
+    await writeSession({
+      root,
+      harness: 'pi',
+      name: '2026-11-29T21-40-00-000Z_second-worker.jsonl',
+      entries: [usageEntry({ at: '2026-11-29T21:41:00.000Z', input: 300, totalTokens: 3000 })],
+    });
+
+    const model = await evidence({
+      children: [
+        createBead({
+          id: 'agnt-ctx-code',
+          labels: ['stage:code'],
+          updated_at: '2026-11-29T21:50:00.000Z',
+          notes: dispatchRecord({ at: '2026-11-29T21:37:00.000Z' }),
+        }),
+      ],
+      argv: ['--pi-sessions', root],
+    });
+
+    assert.equal(model.evidence.cost.sessions.length, 2);
+    assert.equal(model.evidence.cost.stages[0].sessions, 2);
+    assert.equal(model.evidence.cost.stages[0].billedTokens, 400);
+    assert.equal(model.evidence.cost.stages[0].peakContext, 3000);
+    assert.equal(model.evidence.totals.peakContext, 3000);
+  });
+
   it('reports a session that covers two stage chores, costs neither stage and totals it once', async () => {
     const workspace = await tempRoot.createWorkspace();
     const root = join(workspace, 'pi-sessions');
@@ -598,7 +633,7 @@ describe('cost', () => {
     assert.equal(model.evidence.totals.billedTokens, 110);
   });
 
-  it('leaves every measure null and says why when the window carries no usage', async () => {
+  it('leaves the usage measures null and says why, and keeps the wall clock the window does carry', async () => {
     const workspace = await tempRoot.createWorkspace();
     const root = join(workspace, 'pi-sessions');
     await writeSession({
@@ -627,7 +662,38 @@ describe('cost', () => {
     assert.equal(session.usd, null);
     assert.match(session.reason ?? '', /billedTokens: no entry in the window carried usage/);
     assert.equal(session.startedAt, '2026-11-29T21:39:00.000Z');
+    assert.equal(session.endedAt, '2026-11-29T21:39:00.000Z');
+    assert.equal(session.durationMs, 0);
     assert.equal(model.evidence.cost.stages[0].billedTokens, null);
+  });
+
+  it('says an attributed session carried no value, not that no session is attributed to the feature', async () => {
+    const workspace = await tempRoot.createWorkspace();
+    const root = join(workspace, 'pi-sessions');
+    await writeSession({
+      root,
+      harness: 'pi',
+      name: '2026-11-29T21-38-00-000Z_no-usage.jsonl',
+      entries: [{ type: 'message', id: 'msg-1', timestamp: '2026-11-29T21:39:00.000Z', message: { role: 'user' } }],
+    });
+
+    const model = await evidence({
+      children: [
+        createBead({
+          id: 'agnt-ctx-code',
+          labels: ['stage:code'],
+          updated_at: '2026-11-29T21:50:00.000Z',
+          notes: dispatchRecord({ at: '2026-11-29T21:37:00.000Z' }),
+        }),
+      ],
+      argv: ['--pi-sessions', root],
+    });
+
+    assert.equal(model.evidence.totals.sessions, 1);
+    assert.equal(
+      model.evidence.totals.reason,
+      'billedTokens: no attributed session carried a value; peakContext: no attributed session carried a value; usd: no attributed session carried a value',
+    );
   });
 
   it('counts only the entries inside the window, not the rest of the transcript or the store', async () => {

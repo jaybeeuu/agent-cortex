@@ -131,10 +131,26 @@ Generated automatically by changesets. Do not edit `CHANGELOG.md` manually.
   does not flag it either, because that check scans `SKILL.md` files only. `scripts/validate-agent-dir.mjs`
   is the worked example — it validates this repository's own composable `agents/` tree, and no
   install contains that tree, so it was never a portable skill.
-- Skill names use kebab-case and are grouped by prefix where related (e.g. `review-defects`,
-  `review-report`; `style-code`, `style-comms`, `style-documentation`; `scan-secrets`).
-  A skill sits in the group that owns its trigger: the secret scan runs before a commit, so
-  `scan-secrets` lives under `engineering` even though a review stage also invokes it.
+- Skill names use kebab-case, and a shared prefix groups the skills that share a subject
+  (`review-defects` with `review-report`; `style-code`, `style-comms` and `style-documentation`).
+  The portable rule and the test that applies it are in `docs/skills/skill-anatomy.md`
+  (_Naming and grouping_); the table below is this repository's reading of it.
+- **A skill's group and its name prefix name the subject, never the moment the skill fires.** The
+  six groups and the subject each one owns:
+
+  | Group | The subject it owns |
+  | --- | --- |
+  | `engineering/` | The coding loop, the instruments it runs, and the practice they improve: `implement-task`, `tdd`, `scan-secrets` |
+  | `planning/` | Scope, spec, and the decomposition of work |
+  | `productivity/` | Workflow tooling an agent reaches for by itself |
+  | `review/` | Auditing: examining the work produced and the practice followed, and reporting what is found |
+  | `style/` | Conventions and standards for code and prose |
+  | `workflow/` | Orchestration and pipeline machinery |
+
+  Two settled examples. `retro` belongs in `engineering/retro`, beside `tdd` and `implement-task`,
+  because it improves the practice and the pipeline stage that fires it does not make it a review
+  skill (the directory move is its own change). `scan-secrets` left `review/` for `engineering/`
+  because the secret scan is a pre-commit instrument that review happens to call.
 - A skill that reads a document names it with a `{{PATH:...}}` token, never a repo-relative path:
   the token map's `docs/` entries are exactly the documents an install ships, and
   `test/installed-docs.test.mjs` fails when a rendered skill names a repository doc the install does

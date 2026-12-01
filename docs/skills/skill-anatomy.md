@@ -19,6 +19,27 @@ Optional fields:
   match, e.g. a skill whose steps are destructive. Preserved and honoured by pi and
   Claude Code. See `docs/research/disable-model-invocation.md`.
 
+## Naming and grouping
+
+A skill's name and its group both say what the skill is **about**, never when it fires.
+
+- Name the subject. A name taken from the moment a skill fires ages badly, because the moment
+  changes and the subject does not: a skill named for `review` describes a third of its use once a
+  commit hook and a style check call it too.
+- Group by the subject. The directory a skill sits in names the part of the work it belongs to, so a
+  skill that improves the practice stays with the practice even when a pipeline stage fires it.
+- Share a prefix where it groups related skills. `style-code` and `style-tests` read as one family,
+  and a skill with no siblings takes a plain subject name.
+
+Test a name before you commit it: **does this name still describe the skill when a different stage
+calls it?** If another caller would force a rename, the name describes the caller and not the
+skill: rename it now.
+
+The prefix rule has real exceptions, so treat a prefix as a consequence of the subject test and
+never as a requirement. A name may come from a caller when that caller is the subject: a skill about
+the review practice itself keeps its `review-` prefix in whichever group it sits, because the review
+is what it is about and not merely the moment it runs.
+
 ## Description format rules
 
 - Target ≤200 characters even though max is 1024.
@@ -141,6 +162,7 @@ Provide completion gates that are testable and stage-scoped.
 
 A skill passes anatomy review when:
 - [ ] Front matter uses required fields and valid description format.
+- [ ] Name and group describe the subject, not the stage that fires the skill.
 - [ ] Tool references use doubled-brace `CAPABILITY:` tokens, not hardcoded tool names.
 - [ ] Required sections exist and follow canonical ordering.
 - [ ] Optional sections (if present) include what/when/example guidance.

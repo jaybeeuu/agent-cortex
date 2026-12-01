@@ -27,10 +27,17 @@
 //   node evidence.mjs <feature-id> [--cwd <dir>] [--bd <path>] [--harness pi|claude|both] \
 //     [--pi-sessions <dir>] [--claude-sessions <dir>]
 //
-// What it prints, schemaVersion 1:
+// What it prints, schemaVersion 2:
 //
 //   { schemaVersion, feature: { id, title, status },
 //     transcripts, sessions: [{ path, harness, bead, worker, kind, startedAt, from, to }],
+//     cost: { sessions: [{ path, harness, bead, stage, usageLines, billedTokens, peakContext,
+//                          usd, startedAt, endedAt, durationMs, reason }],
+//             stages: [{ stage, bead, sessions, usageLines, billedTokens, peakContext, usd,
+//                        startedAt, endedAt, durationMs, reason }],
+//             violations: [{ path, stages, why }] },
+//     totals: { sessions, violations, usageLines, billedTokens, peakContext, usd, startedAt,
+//               endedAt, durationMs, reason },
 //     children: [{ id, title, stage, status }],
 //     defects: [{ class, bead }],
 //     fixRounds: [{ id, repaired }],
@@ -45,9 +52,18 @@
 // and its modification time is therefore the session's end. `stage` is null where a bead carries
 // no `stage:*` label.
 // `repaired` is the stage a fix round repaired, and null when no fresh instance waits on it.
+//
+// The cost object measures each session over that same window and attributes it to the one stage
+// chore that owns it: `billedTokens` sums the token fields a usage line carries, `peakContext` is
+// the highest `totalTokens` in the window (one call's whole context, so a peak and never a sum),
+// `usd` sums `cost.total`, and `startedAt`/`endedAt`/`durationMs` are wall clock from the entry
+// timestamps. A measure no entry carries is null, and `reason` names it. One session belongs to
+// one stage chore; a file that resolves to more than one is a `violations` entry, and its cost is
+// attributed to no stage because a stage that ran inside another stage's session cannot be
+// costed on its own. `totals` sums the sessions once each, so a violation still counts there.
 
 import { execFile } from 'node:child_process';
-import { open, readdir, stat } from 'node:fs/promises';
+import { open, readdir, readFile, stat } from 'node:fs/promises';
 import { homedir as homeDirectory } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -58,7 +74,13 @@ const execFileAsync = promisify(execFile);
 // ─── Contract ─────────────────────────────────────────────────────────────────
 
 /** Schema version of the evidence object this script prints. */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
+
+/**
+ * The usage fields `billedTokens` sums. `totalTokens` is not one of them: it is one call's whole
+ * context, so reading it as a sum reports the same context once per call. It is read as a peak.
+ */
+export const BILLED_FIELDS = /** @type {const} */ (['input', 'output', 'cacheRead', 'cacheWrite', 'reasoning']);
 
 /** Every defect label starts with this prefix; the class is the rest of the label. */
 export const DEFECT_PREFIX = 'defect:';
@@ -182,6 +204,51 @@ export class EvidenceError extends Error {
  * @property {string} to
  */
 
+/** A resolved session, with every bead whose dispatch record claims the same file. `bead` is the
+ * first claimant, and `beads` is the whole set: more than one stage chore in it is a contract
+ * breach the cost object reports.
+ * @typedef {Session & { beads: string[] }} ResolvedSession
+ */
+
+/** The measures one session window carries. A measure the window cannot supply is null, never 0,
+ * and `reason` names each of them.
+ * @typedef {object} Cost
+ * @property {number} usageLines
+ * @property {number | null} billedTokens
+ * @property {number | null} peakContext
+ * @property {number | null} usd
+ * @property {string | null} startedAt
+ * @property {string | null} endedAt
+ * @property {number | null} durationMs
+ * @property {string | null} reason
+ */
+
+/** One session's measures, with the bead and stage it is attributed to.
+ * @typedef {Cost & { path: string, harness: Harness, bead: string, stage: string | null }} SessionCost
+ */
+
+/** One stage chore's measures, folded over the sessions attributed to it.
+ * @typedef {Cost & { stage: string, bead: string, sessions: number }} StageCost
+ */
+
+/** A session file that resolves to more than one stage chore.
+ * @typedef {object} Violation
+ * @property {string} path
+ * @property {string[]} stages
+ * @property {string} why
+ */
+
+/** The feature's measures, folded over every session once.
+ * @typedef {Cost & { sessions: number, violations: number }} Totals
+ */
+
+/** The cost section: per session, per stage, and the contract breaches that stopped attribution.
+ * @typedef {object} CostReport
+ * @property {SessionCost[]} sessions
+ * @property {StageCost[]} stages
+ * @property {Violation[]} violations
+ */
+
 /** One child, as the evidence object prints it.
  * @typedef {object} ChildEvidence
  * @property {string} id
@@ -203,6 +270,8 @@ export class EvidenceError extends Error {
  * @property {{ id: string, title: string, status: string }} feature
  * @property {boolean} transcripts
  * @property {Session[]} sessions
+ * @property {CostReport} cost
+ * @property {Totals} totals
  * @property {ChildEvidence[]} children
  * @property {{ class: string, bead: string }[]} defects
  * @property {{ id: string, repaired: string | null }[]} fixRounds
@@ -539,11 +608,11 @@ async function startedAt({ path, harness }) {
  * @param {string} input.windowTo
  * @param {Harness[]} input.harnesses
  * @param {Record<Harness, string>} input.roots
- * @returns {Promise<Session[]>}
+ * @returns {Promise<ResolvedSession[]>}
  */
 async function sessionsFor({ dispatch, beadId, windowTo, harnesses, roots }) {
   const reference = dispatch.session === 'none' ? '' : dispatch.session;
-  /** @type {Session[]} */
+  /** @type {ResolvedSession[]} */
   const out = [];
 
   for (const harness of harnesses) {
@@ -562,6 +631,7 @@ async function sessionsFor({ dispatch, beadId, windowTo, harnesses, roots }) {
         path,
         harness,
         bead: beadId,
+        beads: [beadId],
         worker: dispatch.worker,
         kind: dispatch.kind,
         startedAt: at,
@@ -576,16 +646,18 @@ async function sessionsFor({ dispatch, beadId, windowTo, harnesses, roots }) {
 
 /**
  * Every transcript the retro may read for one feature: walk the dispatch records on the
- * feature bead and on each child, and resolve each one against both session stores.
+ * feature bead and on each child, and resolve each one against both session stores. A file two
+ * beads claim is one session that records both claimants, so the cost object can report the
+ * breach rather than silently crediting the first bead it happened to read.
  * @param {object} input
  * @param {Bead} input.feature
  * @param {Bead[]} input.children
  * @param {Harness[]} input.harnesses
  * @param {Record<Harness, string>} input.roots
- * @returns {Promise<Session[]>}
+ * @returns {Promise<ResolvedSession[]>}
  */
 export async function resolveSessions({ feature, children, harnesses, roots }) {
-  /** @type {Map<string, Session>} */
+  /** @type {Map<string, ResolvedSession>} */
   const found = new Map();
 
   for (const bead of [feature, ...children]) {
@@ -598,7 +670,9 @@ export async function resolveSessions({ feature, children, harnesses, roots }) {
         harnesses,
         roots,
       })) {
-        if (!found.has(session.path)) found.set(session.path, session);
+        const existing = found.get(session.path);
+        if (existing === undefined) found.set(session.path, session);
+        else if (!existing.beads.includes(bead.id)) existing.beads.push(bead.id);
       }
     }
   }
@@ -606,18 +680,321 @@ export async function resolveSessions({ feature, children, harnesses, roots }) {
   return [...found.values()].sort((left, right) => left.path.localeCompare(right.path));
 }
 
+// ─── Cost ─────────────────────────────────────────────────────────────────────
+
+/**
+ * The usage one transcript entry carries. pi records it on the assistant message, so an entry
+ * with no message, no usage, or a usage that is not an object carries none. The fields are read
+ * by name and never by position: an entry with a partial usage contributes what it has.
+ * @param {unknown} entry
+ * @returns {Record<string, unknown> | null}
+ */
+export function usageOf(entry) {
+  if (entry === null || typeof entry !== 'object') return null;
+  const message = /** @type {{ message?: unknown }} */ (entry).message;
+  if (message === null || typeof message !== 'object') return null;
+  const usage = /** @type {{ usage?: unknown }} */ (message).usage;
+  if (usage === null || typeof usage !== 'object' || Array.isArray(usage)) return null;
+  return /** @type {Record<string, unknown>} */ (usage);
+}
+
+/**
+ * A finite number, or null. `0` is a measurement and stays one; an absent or malformed field is
+ * an absence, and never becomes `0`.
+ * @param {unknown} value
+ * @returns {number | null}
+ */
+function finiteOrNull(value) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+/**
+ * The billed tokens one usage object carries: the sum of the fields it has. A usage that carries
+ * none of them contributes nothing, so it is null rather than 0.
+ * @param {Record<string, unknown>} usage
+ * @returns {number | null}
+ */
+export function billedTokensOf(usage) {
+  let total = null;
+  for (const field of BILLED_FIELDS) {
+    const value = finiteOrNull(usage[field]);
+    if (value !== null) total = (total ?? 0) + value;
+  }
+  return total;
+}
+
+/**
+ * The entry's timestamp, normalised to ISO, or null when the entry carries none this reader can
+ * parse.
+ * @param {unknown} entry
+ * @returns {string | null}
+ */
+function entryTimestamp(entry) {
+  const timestamp = /** @type {{ timestamp?: unknown }} */ (entry).timestamp;
+  if (typeof timestamp !== 'string') return null;
+  const at = Date.parse(timestamp);
+  return Number.isNaN(at) ? null : new Date(at).toISOString();
+}
+
+/**
+ * The lines of one transcript, or null when the file cannot be read. An unreadable transcript is
+ * an absence of every measure, and says so.
+ * @param {string} path
+ * @returns {Promise<string[] | null>}
+ */
+async function transcriptLines(path) {
+  try {
+    return (await readFile(path, 'utf8')).split('\n');
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The entries a transcript carries, in file order. A line that is not a JSON value is skipped,
+ * so a partly written transcript still contributes the entries it does hold.
+ * @param {string[]} lines
+ * @returns {unknown[]}
+ */
+function parseEntries(lines) {
+  /** @type {unknown[]} */
+  const entries = [];
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed === '') continue;
+    try {
+      entries.push(JSON.parse(trimmed));
+    } catch {
+      // A line this reader cannot parse is not a measurement of anything.
+    }
+  }
+  return entries;
+}
+
+/**
+ * The measures one session window carries, read from its transcript. Only entries whose own
+ * timestamp falls inside `from`..`to` count, so the rest of the file — other work in the same
+ * session store — is never attributed here.
+ * @param {object} input
+ * @param {string} input.path
+ * @param {string} input.from
+ * @param {string} input.to
+ * @returns {Promise<Cost>}
+ */
+export async function measureSession({ path, from, to }) {
+  const lower = Date.parse(from);
+  const upper = Date.parse(to);
+  const lines = await transcriptLines(path);
+  const entries = lines === null ? [] : parseEntries(lines);
+
+  let usageLines = 0;
+  let billedTokens = null;
+  let peakContext = null;
+  let usd = null;
+  let startedAt = null;
+  let endedAt = null;
+
+  for (const entry of entries) {
+    const at = entryTimestamp(entry);
+    if (at === null) continue;
+    const moment = Date.parse(at);
+    // Written as an inclusive predicate so an unparsable bound measures nothing rather than
+    // everything: `NaN` comparisons are all false.
+    if (!(moment >= lower && moment <= upper)) continue;
+    if (startedAt === null || at < startedAt) startedAt = at;
+    if (endedAt === null || at > endedAt) endedAt = at;
+
+    const usage = usageOf(entry);
+    if (usage === null) continue;
+    usageLines += 1;
+
+    const billed = billedTokensOf(usage);
+    if (billed !== null) billedTokens = (billedTokens ?? 0) + billed;
+
+    const context = finiteOrNull(usage.totalTokens);
+    if (context !== null) peakContext = peakContext === null ? context : Math.max(peakContext, context);
+
+    const cost = usage.cost;
+    const dollars =
+      cost === null || typeof cost !== 'object' ? null : finiteOrNull(/** @type {{ total?: unknown }} */ (cost).total);
+    if (dollars !== null) usd = (usd ?? 0) + dollars;
+  }
+
+  const durationMs = startedAt === null || endedAt === null ? null : Date.parse(endedAt) - Date.parse(startedAt);
+
+  /** @type {string[]} */
+  const parts = [];
+  if (lines === null) parts.push('the transcript could not be read');
+  if (billedTokens === null) {
+    parts.push(
+      usageLines === 0
+        ? 'billedTokens: no entry in the window carried usage'
+        : 'billedTokens: usage carried none of input, output, cacheRead, cacheWrite or reasoning',
+    );
+  }
+  if (peakContext === null) parts.push('peakContext: no entry in the window carried totalTokens');
+  if (usd === null) parts.push('usd: no entry in the window carried cost.total');
+  if (startedAt === null || endedAt === null) parts.push('window: no entry in the window carried a timestamp');
+
+  return {
+    usageLines,
+    billedTokens,
+    peakContext,
+    usd,
+    startedAt,
+    endedAt,
+    durationMs,
+    reason: parts.length === 0 ? null : parts.join('; '),
+  };
+}
+
+/**
+ * Fold a set of measures into one: usage lines, tokens and dollars sum, the context peak is the
+ * highest peak and never a sum, and the window runs from the earliest start to the latest end.
+ * A measure no member carries stays null and `absent` says why.
+ * @param {Cost[]} measures
+ * @param {string} absent
+ * @returns {Cost}
+ */
+export function aggregate(measures, absent) {
+  let usageLines = 0;
+  let billedTokens = null;
+  let peakContext = null;
+  let usd = null;
+  let startedAt = null;
+  let endedAt = null;
+
+  for (const measure of measures) {
+    usageLines += measure.usageLines;
+    if (measure.billedTokens !== null) billedTokens = (billedTokens ?? 0) + measure.billedTokens;
+    if (measure.peakContext !== null) {
+      peakContext = peakContext === null ? measure.peakContext : Math.max(peakContext, measure.peakContext);
+    }
+    if (measure.usd !== null) usd = (usd ?? 0) + measure.usd;
+    if (measure.startedAt !== null && (startedAt === null || measure.startedAt < startedAt)) {
+      startedAt = measure.startedAt;
+    }
+    if (measure.endedAt !== null && (endedAt === null || measure.endedAt > endedAt)) endedAt = measure.endedAt;
+  }
+
+  const durationMs = startedAt === null || endedAt === null ? null : Date.parse(endedAt) - Date.parse(startedAt);
+
+  /** @type {string[]} */
+  const parts = [];
+  if (billedTokens === null) parts.push(`billedTokens: ${absent}`);
+  if (peakContext === null) parts.push(`peakContext: ${absent}`);
+  if (usd === null) parts.push(`usd: ${absent}`);
+  if (startedAt === null || endedAt === null) parts.push(`window: ${absent}`);
+
+  return {
+    usageLines,
+    billedTokens,
+    peakContext,
+    usd,
+    startedAt,
+    endedAt,
+    durationMs,
+    reason: parts.length === 0 ? null : parts.join('; '),
+  };
+}
+
+/**
+ * Attribute every session's measures to the one stage chore that owns it, and total them. A
+ * session two stage chores claim is a violation: it is counted once in the totals and attributed
+ * to no stage, because a stage that ran inside another stage's session cannot be costed alone.
+ * @param {object} input
+ * @param {ResolvedSession[]} input.sessions
+ * @param {Bead[]} input.children
+ * @returns {Promise<{ cost: CostReport, totals: Totals }>}
+ */
+export async function resolveCost({ sessions, children }) {
+  /** The stage each stage chore names, keyed by bead id. @type {Map<string, string>} */
+  const stageOfChore = new Map();
+  for (const child of children) {
+    const stage = stageOf(child);
+    if (stage !== null) stageOfChore.set(child.id, stage);
+  }
+
+  /** @type {Violation[]} */
+  const violations = [];
+  /** The stage chores a violation left uncosted. @type {Set<string>} */
+  const uncosted = new Set();
+  /** @type {SessionCost[]} */
+  const sessionCosts = [];
+  /** The measures attributed to each stage chore. @type {Map<string, Cost[]>} */
+  const measured = new Map();
+
+  for (const session of sessions) {
+    const owners = session.beads.filter((id) => stageOfChore.has(id));
+    const measures = await measureSession({ path: session.path, from: session.from, to: session.to });
+    const violated = owners.length > 1;
+    const owner = owners.length === 1 ? /** @type {string} */ (owners[0]) : null;
+
+    if (violated) {
+      for (const id of owners) uncosted.add(id);
+      violations.push({
+        path: session.path,
+        stages: owners,
+        why: `one session covers ${count(owners.length, 'stage chore')}: ${owners.join(', ')}`,
+      });
+    } else if (owner !== null) {
+      const list = measured.get(owner) ?? [];
+      list.push(measures);
+      measured.set(owner, list);
+    }
+
+    sessionCosts.push({
+      path: session.path,
+      harness: session.harness,
+      bead: session.bead,
+      stage: owner === null ? null : (stageOfChore.get(owner) ?? null),
+      ...measures,
+      reason: violated
+        ? [`its session covers ${count(owners.length, 'stage chore')}`, measures.reason].filter(Boolean).join('; ')
+        : measures.reason,
+    });
+  }
+
+  /** @type {StageCost[]} */
+  const stageCosts = [];
+  for (const child of children) {
+    const stage = stageOf(child);
+    if (stage === null) continue;
+    const attributed = measured.get(child.id);
+    const absent = uncosted.has(child.id)
+      ? 'its session covers more than one stage chore'
+      : 'no session is attributed to this stage';
+    const merged =
+      attributed === undefined
+        ? aggregate([], absent)
+        : aggregate(attributed, 'no attributed session carried a value');
+    stageCosts.push({ stage, bead: child.id, sessions: attributed?.length ?? 0, ...merged });
+  }
+
+  return {
+    cost: { sessions: sessionCosts, stages: stageCosts, violations },
+    totals: {
+      ...aggregate(sessionCosts, 'no session is attributed to this feature'),
+      sessions: sessionCosts.length,
+      violations: violations.length,
+    },
+  };
+}
+
 // ─── Gate ─────────────────────────────────────────────────────────────────────
 
 /**
- * Build the evidence object's evidence lists from the beads. Pure: every input is a bead this
- * script already read, so the gate is one expression over them.
+ * Build the evidence object's evidence lists from the beads. Every input is a bead or a measure
+ * this script already read, so the gate is one expression over them.
  * @param {object} input
  * @param {Bead} input.feature
  * @param {Bead[]} input.children
- * @param {Session[]} input.sessions
+ * @param {ResolvedSession[]} input.sessions
+ * @param {CostReport} [input.cost]
+ * @param {Totals} [input.totals]
  * @returns {Evidence}
  */
-export function buildEvidence({ feature, children, sessions }) {
+export function buildEvidence({ feature, children, sessions, cost = emptyCost(), totals = emptyTotals() }) {
   const all = [feature, ...children];
 
   /** @type {{ class: string, bead: string }[]} */
@@ -670,7 +1047,9 @@ export function buildEvidence({ feature, children, sessions }) {
     schemaVersion: SCHEMA_VERSION,
     feature: { id: feature.id, title: feature.title ?? '', status: feature.status ?? 'unknown' },
     transcripts: sessions.length > 0,
-    sessions,
+    sessions: sessions.map(printSession),
+    cost,
+    totals,
     children: children.map((child) => ({
       id: child.id,
       title: child.title ?? '',
@@ -683,6 +1062,16 @@ export function buildEvidence({ feature, children, sessions }) {
     redispatched,
     gate: gateEvidence({ defects, fixRounds, blocked, redispatched }),
   };
+}
+
+/**
+ * A session as the evidence object prints it. The claimants a resolution records stay internal:
+ * one file belongs to one stage chore, and `cost` reports the breach when it does not.
+ * @param {ResolvedSession} session
+ * @returns {Session}
+ */
+function printSession({ path, harness, bead, worker, kind, startedAt, from, to }) {
+  return { path, harness, bead, worker, kind, startedAt, from, to };
 }
 
 /**
@@ -909,33 +1298,37 @@ export async function runCli(argv, deps = {}) {
     roots,
   });
 
-  const evidence = buildEvidence({ feature, children, sessions });
+  const result = await resolveCost({ sessions, children });
+
+  const evidence = buildEvidence({ feature, children, sessions, ...result });
   return { evidence, output: `${JSON.stringify(evidence, null, 2)}\n` };
 }
 
 /** The object `--help` returns in place of a read, so a caller always gets the same shape.
  * @returns {Evidence} */
 function emptyEvidence() {
-  return {
-    schemaVersion: SCHEMA_VERSION,
-    feature: { id: '', title: '', status: 'unknown' },
-    transcripts: false,
-    sessions: [],
-    children: [],
-    defects: [],
-    fixRounds: [],
-    blocked: [],
-    redispatched: [],
-    gate: gateEvidence({ defects: [], fixRounds: [], blocked: [], redispatched: [] }),
-  };
+  return buildEvidence({ feature: { id: '', title: '', status: 'unknown' }, children: [], sessions: [] });
+}
+
+/** No cost was measured: the shape a caller sees when nothing was read.
+ * @returns {CostReport} */
+function emptyCost() {
+  return { sessions: [], stages: [], violations: [] };
+}
+
+/** No session was measured, so every measure is absent and says why.
+ * @returns {Totals} */
+function emptyTotals() {
+  return { ...aggregate([], 'no session was measured'), sessions: 0, violations: 0 };
 }
 
 const USAGE = `Usage: node evidence.mjs <feature-id> [options]
 
-Prints one JSON object: the session files a retro may read (path and time range), the
-children with their stages and statuses, the defect:* labels, the stage:fix children, the
+Prints one JSON object: the session files a retro may read (path and time range), the cost each
+session and stage billed (billed tokens, peak context, dollars, wall clock), the feature totals,
+the children with their stages and statuses, the defect:* labels, the stage:fix children, the
 blocked or re-dispatched stages, and the gate verdict — owed or clean, with every signal it
-checked. It reads beads only, never summarises and never calls a model.
+checked. It reads beads and transcripts only, never summarises and never calls a model.
 
 Options:
   --cwd <dir>               Where bd runs (default: the working directory)

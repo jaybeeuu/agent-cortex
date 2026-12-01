@@ -120,16 +120,37 @@ function dispatchRecord({ at, worker = 'worker-1', kind = 'stage', cwd = WORK_CW
  * Write a session transcript into a fixture store, so the resolver has real files to find. The
  * record a store writes on a file's first line is `firstLine`, its last write is `startedAt`,
  * so neither the case's start time nor its window depends on when the suite runs.
- * @param {{ root: string, harness: 'pi' | 'claude', name: string, startedAt?: string, firstLine?: object }} input
+ * @param {{ root: string, harness: 'pi' | 'claude', name: string, startedAt?: string, firstLine?: object, entries?: object[] }} input
  * @returns {Promise<string>}
  */
-async function writeSession({ root, harness, name, startedAt, firstLine }) {
+async function writeSession({ root, harness, name, startedAt, firstLine, entries = [] }) {
   const directory = cwdDirectory({ harness, root, cwd: WORK_CWD });
   await mkdir(directory, { recursive: true });
   const path = join(directory, name);
-  await writeFile(path, firstLine === undefined ? '' : `${JSON.stringify(firstLine)}\n`);
+  const records = [...(firstLine === undefined ? [] : [firstLine]), ...entries];
+  await writeFile(path, records.map((record) => `${JSON.stringify(record)}\n`).join(''));
   if (startedAt !== undefined) await utimes(path, new Date(startedAt), new Date(startedAt));
   return path;
+}
+
+/**
+ * One assistant message as a pi transcript records it: the timestamp on the entry, the usage on
+ * the message. A field the case omits is absent from the usage, never zero.
+ * @param {{ at: string, input?: number, output?: number, cacheRead?: number, cacheWrite?: number,
+ *   reasoning?: number, totalTokens?: number, costTotal?: number }} input
+ * @returns {object}
+ */
+function usageEntry({ at, input, output, cacheRead, cacheWrite, reasoning, totalTokens, costTotal }) {
+  /** @type {Record<string, number | { total: number }>} */
+  const usage = {};
+  if (input !== undefined) usage.input = input;
+  if (output !== undefined) usage.output = output;
+  if (cacheRead !== undefined) usage.cacheRead = cacheRead;
+  if (cacheWrite !== undefined) usage.cacheWrite = cacheWrite;
+  if (reasoning !== undefined) usage.reasoning = reasoning;
+  if (totalTokens !== undefined) usage.totalTokens = totalTokens;
+  if (costTotal !== undefined) usage.cost = { total: costTotal };
+  return { type: 'message', id: 'msg-1', timestamp: at, message: { role: 'assistant', usage } };
 }
 
 /**
@@ -163,7 +184,7 @@ function signal(model, name) {
 // ─── The evidence object ──────────────────────────────────────────────────────
 
 describe('evidence object', () => {
-  it('prints the feature, its children with stages and statuses, and the four gate signals', async () => {
+  it('prints schema 2 with the feature, its children with stages and statuses, and the four gate signals', async () => {
     const model = await evidence({
       children: [
         createBead({ id: 'agnt-ctx-code', title: 'Code', labels: ['stage:code'], status: 'closed' }),
@@ -171,7 +192,7 @@ describe('evidence object', () => {
       ],
     });
 
-    assert.equal(model.evidence.schemaVersion, 1);
+    assert.equal(model.evidence.schemaVersion, 2);
     assert.deepEqual(model.evidence.feature, {
       id: FEATURE_ID,
       title: 'Retro evidence helper',
@@ -435,6 +456,276 @@ describe('sessions', () => {
       model.evidence.sessions.map((session) => session.path),
       [path],
     );
+  });
+});
+
+// ─── Cost ────────────────────────────────────────────────────────────────────
+
+describe('cost', () => {
+  it('costs one stage from its session: billed tokens, peak context, dollars and wall clock', async () => {
+    const workspace = await tempRoot.createWorkspace();
+    const root = join(workspace, 'pi-sessions');
+    const path = await writeSession({
+      root,
+      harness: 'pi',
+      name: '2026-11-29T21-38-00-000Z_stage-code.jsonl',
+      entries: [
+        usageEntry({
+          at: '2026-11-29T21:39:00.000Z',
+          input: 100,
+          output: 10,
+          cacheRead: 5,
+          cacheWrite: 2,
+          reasoning: 3,
+          totalTokens: 5000,
+          costTotal: 0.5,
+        }),
+        usageEntry({
+          at: '2026-11-29T21:45:00.000Z',
+          input: 200,
+          output: 20,
+          cacheRead: 7,
+          cacheWrite: 1,
+          reasoning: 4,
+          totalTokens: 6000,
+          costTotal: 0.25,
+        }),
+      ],
+    });
+
+    const model = await evidence({
+      children: [
+        createBead({
+          id: 'agnt-ctx-code',
+          labels: ['stage:code'],
+          updated_at: '2026-11-29T21:50:00.000Z',
+          notes: dispatchRecord({ at: '2026-11-29T21:37:00.000Z' }),
+        }),
+      ],
+      argv: ['--pi-sessions', root],
+    });
+
+    assert.deepEqual(model.evidence.cost.stages, [
+      {
+        stage: 'code',
+        bead: 'agnt-ctx-code',
+        sessions: 1,
+        usageLines: 2,
+        billedTokens: 352,
+        peakContext: 6000,
+        usd: 0.75,
+        startedAt: '2026-11-29T21:39:00.000Z',
+        endedAt: '2026-11-29T21:45:00.000Z',
+        durationMs: 360000,
+        reason: null,
+      },
+    ]);
+    assert.deepEqual(model.evidence.cost.sessions, [
+      {
+        path,
+        harness: 'pi',
+        bead: 'agnt-ctx-code',
+        stage: 'code',
+        usageLines: 2,
+        billedTokens: 352,
+        peakContext: 6000,
+        usd: 0.75,
+        startedAt: '2026-11-29T21:39:00.000Z',
+        endedAt: '2026-11-29T21:45:00.000Z',
+        durationMs: 360000,
+        reason: null,
+      },
+    ]);
+    assert.deepEqual(model.evidence.totals, {
+      sessions: 1,
+      violations: 0,
+      usageLines: 2,
+      billedTokens: 352,
+      peakContext: 6000,
+      usd: 0.75,
+      startedAt: '2026-11-29T21:39:00.000Z',
+      endedAt: '2026-11-29T21:45:00.000Z',
+      durationMs: 360000,
+      reason: null,
+    });
+  });
+
+  it('reports a session that covers two stage chores, costs neither stage and totals it once', async () => {
+    const workspace = await tempRoot.createWorkspace();
+    const root = join(workspace, 'pi-sessions');
+    const path = await writeSession({
+      root,
+      harness: 'pi',
+      name: '2026-11-29T21-38-00-000Z_shared.jsonl',
+      entries: [usageEntry({ at: '2026-11-29T21:39:00.000Z', input: 100, output: 10, totalTokens: 5000, costTotal: 0.5 })],
+    });
+    const dispatchedAt = '2026-11-29T21:37:00.000Z';
+
+    const model = await evidence({
+      children: [
+        createBead({
+          id: 'agnt-ctx-code',
+          labels: ['stage:code'],
+          updated_at: '2026-11-29T21:50:00.000Z',
+          notes: dispatchRecord({ at: dispatchedAt }),
+        }),
+        createBead({
+          id: 'agnt-ctx-verify',
+          labels: ['stage:verify'],
+          updated_at: '2026-11-29T21:50:00.000Z',
+          notes: dispatchRecord({ at: dispatchedAt, worker: 'worker-2' }),
+        }),
+      ],
+      argv: ['--pi-sessions', root],
+    });
+
+    assert.deepEqual(model.evidence.cost.violations, [
+      {
+        path,
+        stages: ['agnt-ctx-code', 'agnt-ctx-verify'],
+        why: 'one session covers 2 stage chores: agnt-ctx-code, agnt-ctx-verify',
+      },
+    ]);
+    assert.deepEqual(
+      model.evidence.cost.stages.map((entry) => [entry.stage, entry.sessions, entry.billedTokens]),
+      [
+        ['code', 0, null],
+        ['verify', 0, null],
+      ],
+    );
+    assert.equal(model.evidence.totals.sessions, 1);
+    assert.equal(model.evidence.totals.violations, 1);
+    assert.equal(model.evidence.totals.billedTokens, 110);
+  });
+
+  it('leaves every measure null and says why when the window carries no usage', async () => {
+    const workspace = await tempRoot.createWorkspace();
+    const root = join(workspace, 'pi-sessions');
+    await writeSession({
+      root,
+      harness: 'pi',
+      name: '2026-11-29T21-38-00-000Z_no-usage.jsonl',
+      entries: [{ type: 'message', id: 'msg-1', timestamp: '2026-11-29T21:39:00.000Z', message: { role: 'user' } }],
+    });
+
+    const model = await evidence({
+      children: [
+        createBead({
+          id: 'agnt-ctx-code',
+          labels: ['stage:code'],
+          updated_at: '2026-11-29T21:50:00.000Z',
+          notes: dispatchRecord({ at: '2026-11-29T21:37:00.000Z' }),
+        }),
+      ],
+      argv: ['--pi-sessions', root],
+    });
+
+    const session = model.evidence.cost.sessions[0];
+    assert.equal(session.usageLines, 0);
+    assert.equal(session.billedTokens, null);
+    assert.equal(session.peakContext, null);
+    assert.equal(session.usd, null);
+    assert.match(session.reason ?? '', /billedTokens: no entry in the window carried usage/);
+    assert.equal(session.startedAt, '2026-11-29T21:39:00.000Z');
+    assert.equal(model.evidence.cost.stages[0].billedTokens, null);
+  });
+
+  it('counts only the entries inside the window, not the rest of the transcript or the store', async () => {
+    const workspace = await tempRoot.createWorkspace();
+    const root = join(workspace, 'pi-sessions');
+    await writeSession({
+      root,
+      harness: 'pi',
+      name: '2026-11-29T21-38-00-000Z_in-window.jsonl',
+      entries: [
+        usageEntry({ at: '2026-11-29T21:39:00.000Z', input: 100, output: 10, totalTokens: 5000, costTotal: 0.5 }),
+        usageEntry({ at: '2026-11-29T22:30:00.000Z', input: 900, output: 90, totalTokens: 9000, costTotal: 9 }),
+      ],
+    });
+    await writeSession({
+      root,
+      harness: 'pi',
+      name: '2026-11-29T23-30-00-000Z_other-work.jsonl',
+      entries: [usageEntry({ at: '2026-11-29T23:31:00.000Z', input: 700, output: 70, totalTokens: 7000, costTotal: 7 })],
+    });
+
+    const model = await evidence({
+      children: [
+        createBead({
+          id: 'agnt-ctx-code',
+          labels: ['stage:code'],
+          updated_at: '2026-11-29T21:50:00.000Z',
+          notes: dispatchRecord({ at: '2026-11-29T21:37:00.000Z' }),
+        }),
+      ],
+      argv: ['--pi-sessions', root],
+    });
+
+    assert.equal(model.evidence.cost.sessions.length, 1);
+    assert.equal(model.evidence.totals.sessions, 1);
+    assert.equal(model.evidence.totals.billedTokens, 110);
+    assert.equal(model.evidence.totals.peakContext, 5000);
+  });
+
+  it('sums the usage fields an entry carries and leaves the measures it cannot compute null', async () => {
+    const workspace = await tempRoot.createWorkspace();
+    const root = join(workspace, 'pi-sessions');
+    await writeSession({
+      root,
+      harness: 'pi',
+      name: '2026-11-29T21-38-00-000Z_partial.jsonl',
+      entries: [usageEntry({ at: '2026-11-29T21:39:00.000Z', input: 100 })],
+    });
+
+    const model = await evidence({
+      children: [
+        createBead({
+          id: 'agnt-ctx-code',
+          labels: ['stage:code'],
+          updated_at: '2026-11-29T21:50:00.000Z',
+          notes: dispatchRecord({ at: '2026-11-29T21:37:00.000Z' }),
+        }),
+      ],
+      argv: ['--pi-sessions', root],
+    });
+
+    const session = model.evidence.cost.sessions[0];
+    assert.equal(session.billedTokens, 100);
+    assert.equal(session.usageLines, 1);
+    assert.equal(session.peakContext, null);
+    assert.equal(session.usd, null);
+    assert.match(session.reason ?? '', /peakContext: .*totalTokens/);
+    assert.match(session.reason ?? '', /usd: .*cost\.total/);
+  });
+
+  it('leaves billed tokens null, never 0, for a usage line that carries none of the billed fields', async () => {
+    const workspace = await tempRoot.createWorkspace();
+    const root = join(workspace, 'pi-sessions');
+    await writeSession({
+      root,
+      harness: 'pi',
+      name: '2026-11-29T21-38-00-000Z_foreign-usage.jsonl',
+      entries: [usageEntry({ at: '2026-11-29T21:39:00.000Z', totalTokens: 5000, costTotal: 0.5 })],
+    });
+
+    const model = await evidence({
+      children: [
+        createBead({
+          id: 'agnt-ctx-code',
+          labels: ['stage:code'],
+          updated_at: '2026-11-29T21:50:00.000Z',
+          notes: dispatchRecord({ at: '2026-11-29T21:37:00.000Z' }),
+        }),
+      ],
+      argv: ['--pi-sessions', root],
+    });
+
+    const session = model.evidence.cost.sessions[0];
+    assert.equal(session.usageLines, 1);
+    assert.equal(session.billedTokens, null);
+    assert.equal(session.peakContext, 5000);
+    assert.equal(session.usd, 0.5);
+    assert.match(session.reason ?? '', /billedTokens: usage carried none of input, output, cacheRead, cacheWrite or reasoning/);
   });
 });
 

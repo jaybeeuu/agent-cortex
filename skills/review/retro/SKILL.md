@@ -37,10 +37,17 @@ playbook that needs it reads this file by path, which needs no routing.
 
    It prints one JSON object. It reads the beads and the session store, so it can name each
    transcript with the stretch to read, and it computes the gate verdict. It does not summarise and
-   it does not judge findings: the session files with their time ranges, the children with their
-   stages and statuses, the `defect:*` labels, the `fixRounds` (`id` and the stage each `repaired`,
-   `null` when no fresh instance waits), the blocked and re-dispatched stages, and the gate verdict
-   with every signal it checked.
+   it does not judge findings: the session files with their time ranges, the `cost` each session and
+   stage billed (billed tokens, peak context, dollars, wall clock) with the feature's `totals` and
+   any `violations`, the children with their stages and statuses, the `defect:*` labels, the
+   `fixRounds` (`id` and the stage each `repaired`, `null` when no fresh instance waits), the
+   blocked and re-dispatched stages, and the gate verdict with every signal it checked. A measure
+   the transcripts do not carry is `null`, never `0`, and its `reason` names it.
+
+   One session belongs to one stage chore, and the helper verifies that rather than working around
+   it. A session covering two stage chores appears in `violations`, costs neither, and counts once
+   in `totals`. A session whose bead names no stage of its own is measured with `stage: null`; a
+   `stage:fix` round is one, so read its cost beside the stage `fixRounds` says it repaired.
 
 2. Read the gate verdict in `gate.verdict`. On `clean`, report "clean run, skipped", name the four
    signals it checked (`defect-labels`, `fix-rounds`, `blocked-stages`, `re-dispatched-stages`) and

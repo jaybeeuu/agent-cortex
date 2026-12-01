@@ -550,25 +550,38 @@ describe('cost', () => {
     });
   });
 
-  it('folds two sessions into one stage and one totals: the higher peak, the earliest start and the latest end', async () => {
+  it('folds three workers on one stage into the highest peak, the earliest start, the latest end and every usage line', async () => {
     const workspace = await tempRoot.createWorkspace();
     const root = join(workspace, 'pi-sessions');
+    // The peaks are not monotonic in time (6000 then 5000 then 1500), the first worker
+    // finishes first while the second finishes last, and the second file's entries are written
+    // newest first. A positional rule and an extremal rule therefore disagree on every measure.
     await writeSession({
       root,
       harness: 'pi',
       name: '2026-11-29T21-38-00-000Z_first-worker.jsonl',
       entries: [
-        usageEntry({ at: '2026-11-29T21:39:00.000Z', input: 100, totalTokens: 1000 }),
-        usageEntry({ at: '2026-11-29T21:44:00.000Z', input: 110, totalTokens: 4000 }),
+        usageEntry({ at: '2026-11-29T21:39:00.000Z', input: 100, totalTokens: 6000, costTotal: 0.5 }),
+        usageEntry({ at: '2026-11-29T21:41:00.000Z', input: 110, totalTokens: 3000, costTotal: 0.25 }),
       ],
     });
     await writeSession({
       root,
       harness: 'pi',
-      name: '2026-11-29T21-48-00-000Z_second-worker.jsonl',
+      name: '2026-11-29T21-44-00-000Z_middle-worker.jsonl',
       entries: [
-        usageEntry({ at: '2026-11-29T21:50:00.000Z', input: 300, totalTokens: 3000 }),
-        usageEntry({ at: '2026-11-29T21:53:00.000Z', input: 330, totalTokens: 6000 }),
+        usageEntry({ at: '2026-11-29T22:05:00.000Z', input: 200, totalTokens: 2000, costTotal: 0.5 }),
+        usageEntry({ at: '2026-11-29T21:45:00.000Z', input: 300, totalTokens: 5000, costTotal: 1 }),
+      ],
+    });
+    await writeSession({
+      root,
+      harness: 'pi',
+      name: '2026-11-29T21-50-00-000Z_last-worker.jsonl',
+      entries: [
+        usageEntry({ at: '2026-11-29T21:51:00.000Z', input: 50, totalTokens: 1500, costTotal: 0.1 }),
+        usageEntry({ at: '2026-11-29T21:52:00.000Z', input: 60, totalTokens: 900, costTotal: 0.2 }),
+        usageEntry({ at: '2026-11-29T21:56:00.000Z', input: 70, totalTokens: 1200, costTotal: 0.3 }),
       ],
     });
 
@@ -577,25 +590,75 @@ describe('cost', () => {
         createBead({
           id: 'agnt-ctx-code',
           labels: ['stage:code'],
-          updated_at: '2026-11-29T21:55:00.000Z',
+          updated_at: '2026-11-29T22:10:00.000Z',
           notes: dispatchRecord({ at: '2026-11-29T21:37:00.000Z' }),
         }),
       ],
       argv: ['--pi-sessions', root],
     });
 
+    assert.deepEqual(
+      model.evidence.cost.sessions.map((session) => [
+        session.peakContext,
+        session.usageLines,
+        session.startedAt,
+        session.endedAt,
+      ]),
+      [
+        [6000, 2, '2026-11-29T21:39:00.000Z', '2026-11-29T21:41:00.000Z'],
+        [5000, 2, '2026-11-29T21:45:00.000Z', '2026-11-29T22:05:00.000Z'],
+        [1500, 3, '2026-11-29T21:51:00.000Z', '2026-11-29T21:56:00.000Z'],
+      ],
+    );
+
     const stage = model.evidence.cost.stages[0];
-    assert.equal(model.evidence.cost.sessions.length, 2);
-    assert.equal(stage.sessions, 2);
-    assert.equal(stage.billedTokens, 840);
+    assert.equal(stage.sessions, 3);
+    assert.equal(stage.usageLines, 7);
+    assert.equal(stage.billedTokens, 890);
     assert.equal(stage.peakContext, 6000);
+    assert.equal(stage.usd, 2.85);
     assert.equal(stage.startedAt, '2026-11-29T21:39:00.000Z');
-    assert.equal(stage.endedAt, '2026-11-29T21:53:00.000Z');
-    assert.equal(stage.durationMs, 840000);
+    assert.equal(stage.endedAt, '2026-11-29T22:05:00.000Z');
+    assert.equal(stage.durationMs, 1560000);
+
+    assert.equal(model.evidence.totals.sessions, 3);
+    assert.equal(model.evidence.totals.usageLines, 7);
+    assert.equal(model.evidence.totals.billedTokens, 890);
     assert.equal(model.evidence.totals.peakContext, 6000);
+    assert.equal(model.evidence.totals.usd, 2.85);
     assert.equal(model.evidence.totals.startedAt, '2026-11-29T21:39:00.000Z');
-    assert.equal(model.evidence.totals.endedAt, '2026-11-29T21:53:00.000Z');
-    assert.equal(model.evidence.totals.durationMs, 840000);
+    assert.equal(model.evidence.totals.endedAt, '2026-11-29T22:05:00.000Z');
+    assert.equal(model.evidence.totals.durationMs, 1560000);
+  });
+
+  it('takes the highest peak of a session whose context falls, not the last entry it read', async () => {
+    const workspace = await tempRoot.createWorkspace();
+    const root = join(workspace, 'pi-sessions');
+    await writeSession({
+      root,
+      harness: 'pi',
+      name: '2026-11-29T21-38-00-000Z_falling-context.jsonl',
+      entries: [
+        usageEntry({ at: '2026-11-29T21:39:00.000Z', input: 100, totalTokens: 6000 }),
+        usageEntry({ at: '2026-11-29T21:45:00.000Z', input: 200, totalTokens: 3000 }),
+      ],
+    });
+
+    const model = await evidence({
+      children: [
+        createBead({
+          id: 'agnt-ctx-code',
+          labels: ['stage:code'],
+          updated_at: '2026-11-29T21:50:00.000Z',
+          notes: dispatchRecord({ at: '2026-11-29T21:37:00.000Z' }),
+        }),
+      ],
+      argv: ['--pi-sessions', root],
+    });
+
+    assert.equal(model.evidence.cost.sessions[0].peakContext, 6000);
+    assert.equal(model.evidence.cost.stages[0].peakContext, 6000);
+    assert.equal(model.evidence.totals.peakContext, 6000);
   });
 
   it('reports a session that covers two stage chores, costs neither stage and totals it once', async () => {
@@ -641,6 +704,15 @@ describe('cost', () => {
         ['verify', 0, null],
       ],
     );
+    // The session names no stage, and says why, so a consumer grouping the sessions by stage
+    // cannot attribute it to one of the stages that refused it.
+    assert.equal(model.evidence.cost.sessions[0].stage, null);
+    assert.equal(model.evidence.cost.sessions[0].reason, 'its session covers 2 stage chores');
+    // Each refused stage names the breach, not an absence of a session.
+    for (const entry of model.evidence.cost.stages) {
+      assert.match(entry.reason ?? '', /its session covers more than one stage chore/);
+      assert.doesNotMatch(entry.reason ?? '', /no session is attributed/);
+    }
     assert.equal(model.evidence.totals.sessions, 1);
     assert.equal(model.evidence.totals.violations, 1);
     assert.equal(model.evidence.totals.billedTokens, 110);

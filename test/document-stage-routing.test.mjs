@@ -33,6 +33,10 @@ const DOCUMENTATION_SKILLS = ["style-documentation", "style-comms", "writing-for
 /** The skill whose routing is gated rather than unconditional. */
 const GATED_SKILL = "maintain-agent-docs";
 
+/** The condition that makes the gated skill run. Both paths alone do not prove
+ * a gate: an unconditional bullet can name them and still run every time. */
+const GATE_CONDITION = /when(ever)? the change touch/i;
+
 /** The files the stage ships: a template for the worker, a playbook for the
  * human. pi keeps the grouped source layout, claude flattens one directory per
  * skill.
@@ -139,8 +143,13 @@ describe("document stage routes to both documentation layers", () => {
       for (const [label, doc] of [["template", template], ["playbook", playbook]]) {
         const gated = routingBullets(doc).filter((line) => line.includes(GATED_SKILL));
         assert.equal(gated.length, 1, `the ${harness} ${label} routes to ${GATED_SKILL} on exactly one line`);
-        assert.match(gated[0], /AGENTS\.md/, `the ${harness} ${label} gates ${GATED_SKILL} on AGENTS.md`);
-        assert.match(gated[0], /docs\//, `the ${harness} ${label} gates ${GATED_SKILL} on docs/`);
+        assert.match(gated[0], /AGENTS\.md/, `the ${harness} ${label} names AGENTS.md in the ${GATED_SKILL} bullet`);
+        assert.match(gated[0], /docs\//, `the ${harness} ${label} names docs/ in the ${GATED_SKILL} bullet`);
+        assert.match(
+          gated[0],
+          GATE_CONDITION,
+          `the ${harness} ${label} makes ${GATED_SKILL} conditional on the change touching those paths`,
+        );
       }
     });
 

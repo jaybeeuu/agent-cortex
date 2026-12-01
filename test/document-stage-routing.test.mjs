@@ -37,6 +37,14 @@ const GATED_SKILL = "maintain-agent-docs";
  * a gate: an unconditional bullet can name them and still run every time. */
 const GATE_CONDITION = /when(ever)? the change touch/i;
 
+/** The gate covers either path, never both, so the bullet must join the two with
+ * "or". A conjunction there means a change that touches only one of them skips
+ * the audit, which is the drift this stage exists to catch. Both patterns allow
+ * either order and a short phrase between a path and its join, so a reworded
+ * bullet still passes while a conjunction still fails. */
+const PATH_UNION = /AGENTS\.md[\s\S]{0,40}?\bor\b[\s\S]{0,40}?docs\/|docs\/[\s\S]{0,40}?\bor\b[\s\S]{0,40}?AGENTS\.md/;
+const PATH_CONJUNCTION = /AGENTS\.md`?\s+and\s+`?docs\/|docs\/`?\s+and\s+`?AGENTS\.md/;
+
 /** The files the stage ships: a template for the worker, a playbook for the
  * human. pi keeps the grouped source layout, claude flattens one directory per
  * skill.
@@ -149,6 +157,16 @@ describe("document stage routes to both documentation layers", () => {
           gated[0],
           GATE_CONDITION,
           `the ${harness} ${label} makes ${GATED_SKILL} conditional on the change touching those paths`,
+        );
+        assert.match(
+          gated[0],
+          PATH_UNION,
+          `the ${harness} ${label} runs ${GATED_SKILL} for a change touching AGENTS.md or docs/`,
+        );
+        assert.doesNotMatch(
+          gated[0],
+          PATH_CONJUNCTION,
+          `the ${harness} ${label} must not require both AGENTS.md and docs/ before running ${GATED_SKILL}`,
         );
       }
     });

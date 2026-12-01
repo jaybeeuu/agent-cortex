@@ -103,6 +103,15 @@ function parseDestination(value, setting, homeDir) {
 }
 
 /**
+ * The destination a caller's own `--dir` names, so every command that takes the flag expands `~`
+ * and labels the source the same way instead of resolving a path of its own.
+ * @param {string} dir @param {string} homeDir @returns {FeedbackDestination}
+ */
+export function directoryDestination(dir, homeDir) {
+  return { kind: "dir", path: expandHome(dir, homeDir), source: "--dir" };
+}
+
+/**
  * Resolve the destination, first match wins: the environment, then the config
  * file, then the default directory. A value that cannot be understood refuses the
  * run rather than falling through, so a typo can never quietly choose the default.
@@ -462,7 +471,7 @@ export async function runFeedbackCommand(parsed, programName, io = {}) {
     const homeDir = io.homeDir ?? homedir();
     const destination =
       parsed.dir !== undefined
-        ? { kind: /** @type {const} */ ("dir"), path: expandHome(parsed.dir, homeDir), source: "--dir" }
+        ? directoryDestination(parsed.dir, homeDir)
         : await resolveDestination(env, homeDir);
 
     /** @type {FeedbackItem} */

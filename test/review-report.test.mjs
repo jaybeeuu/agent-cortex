@@ -20,7 +20,6 @@ import {
   DEFECT_OWNERS,
   DEFECT_QUERY,
   parseLensVocabulary,
-  parseSlug,
   readVocabulary,
   readVocabularyTable,
   runCli,
@@ -36,6 +35,8 @@ const SCRIPT = join(SKILLS, 'review', 'review-report', 'scripts', 'report.mjs');
 const VOCABULARY_SKILL_FILE = join(SKILLS, 'review', 'review-defects', 'SKILL.md');
 
 const NOW = new Date('2026-05-01T10:00:00Z');
+/** Makes the network unreachable in the subprocess, so a filing run proves it needs none. */
+const NETWORK_GUARD = new URL('./helpers/block-network-access.mjs', import.meta.url);
 
 /** A child-process call that returns stdout. @typedef {(args: string[]) => Promise<string>} Runner */
 
@@ -74,41 +75,29 @@ function createTracker({ beads = [], defects = [] } = {}) {
   return { runner, calls };
 }
 
-/**
- * A `gh` double that records only what it was called with — nothing here reaches a network.
- * @param {string} [url] @returns {{ runner: Runner, calls: string[][] }}
- */
-function createGh(url = 'https://github.com/acme/widgets/issues/7\n') {
-  /** @type {string[][]} */
-  const calls = [];
-  /** @type {Runner} */
-  const runner = async (args) => {
-    calls.push(args);
-    return url;
-  };
-  return { runner, calls };
-}
-
 /** A git double that reports one remote, as a repository with an origin does.
  * @type {Runner} */
 const gitWithRemote = async () => 'git@github.com:acme/widgets.git\n';
 
 /**
  * Run a report against a tracker double and return everything the caller can observe.
- * @param {{ beads?: Bead[], defects?: Bead[], argv?: string[], gh?: { runner: Runner, calls: string[][] } | null, git?: Runner, cwd?: string }} [input]
+ *
+ * `env` is the whole environment a filing run resolves its destination from, so a case that
+ * files never reads the machine's own configuration and never writes outside its temp root.
+ * @param {{ beads?: Bead[], defects?: Bead[], argv?: string[], git?: Runner, cwd?: string,
+ *           env?: Record<string, string>, now?: Date }} [input]
  */
-async function report({ beads = [], defects = [], argv = [], gh = null, git = gitWithRemote, cwd } = {}) {
+async function report({ beads = [], defects = [], argv = [], git = gitWithRemote, cwd, env, now = NOW } = {}) {
   const tracker = createTracker({ beads, defects });
-  const filer = gh ?? createGh();
   const result = await runCli(argv, {
     bd: tracker.runner,
-    gh: filer.runner,
     git,
-    now: NOW,
+    now,
     scriptPath: SCRIPT,
     cwd: cwd ?? REPO_ROOT,
+    ...(env === undefined ? {} : { env }),
   });
-  return { ...result, bdCalls: tracker.calls, ghCalls: filer.calls };
+  return { ...result, bdCalls: tracker.calls };
 }
 
 // ─── Vocabulary and mapping ───────────────────────────────────────────────────
@@ -486,48 +475,94 @@ describe('change since the previous report', () => {
 
 // ─── Filing ───────────────────────────────────────────────────────────────────
 
+/** A destination nothing else can read, and the environment that chooses it.
+ * @returns {Promise<{ dir: string, env: Record<string, string> }>} */
+async function filingDestination() {
+  const dir = await tempRoot.createWorkspace();
+  return { dir, env: { AGENT_CORTEX_FEEDBACK_DEST: `dir:${dir}` } };
+}
+
+/** The item markdown files in a destination directory, sorted.
+ * @param {string} dir @returns {Promise<string[]>} */
+async function itemFiles(dir) {
+  return (await readdir(dir).catch(() => [])).filter((name) => name.endsWith('.md')).sort();
+}
+
 describe('filing', () => {
-  it('does not call gh unless --file is passed', async () => {
-    const { ghCalls, stdout } = await report({
+  it('writes no item unless --file is passed', async () => {
+    const { dir, env } = await filingDestination();
+    const { stdout } = await report({
       defects: [createBead({ id: 'bd-12.1', labels: ['defect:docs-drift'], parent: 'bd-12' })],
+      env,
     });
 
-    assert.deepEqual(ghCalls, []);
+    assert.deepEqual(await itemFiles(dir), []);
     assert.match(stdout, /Defect report — acme\/widgets/);
   });
 
-  it('files through gh issue create with the report as one argv element', async () => {
-    const gh = createGh();
-    const { ghCalls, filed, stdout } = await report({
+  it('writes one item through the feedback writer and prints its local path', async () => {
+    const { dir, env } = await filingDestination();
+    const { filed, stdout } = await report({
       defects: [createBead({ id: 'bd-13.1', labels: ['defect:style-violation'], parent: 'bd-13' })],
-      argv: ['--file', '--repo', 'acme/widgets'],
-      gh,
+      argv: ['--file'],
+      env,
     });
 
-    assert.equal(ghCalls.length, 1);
-    const [call] = ghCalls;
-    assert.deepEqual(call.slice(0, 5), ['issue', 'create', '--repo', 'acme/widgets', '--title']);
-    assert.equal(call[5], 'Defect report — acme/widgets — 2026-05-01T10:00:00Z');
-    assert.equal(call[6], '--body');
-    assert.match(call[7], /1 unconfirmed defect across 1 change\./);
-    assert.equal(call.length, 8);
-    assert.equal(filed, 'https://github.com/acme/widgets/issues/7');
-    assert.match(stdout, /Filed: https:\/\/github\.com\/acme\/widgets\/issues\/7/);
+    const names = await itemFiles(dir);
+    assert.equal(names.length, 1, `expected one item, found ${names.join(', ')}`);
+    assert.equal(filed, join(dir, names[0]));
+    assert.ok(stdout.includes(`Filed: ${join(dir, names[0])}`), stdout);
+    assert.match(stdout, /mode · new item/);
+    assert.match(stdout, /dest · AGENT_CORTEX_FEEDBACK_DEST/);
   });
 
-  it('files against the package manifest repository when no repo is configured', async () => {
-    const { ghCalls } = await report({ defects: [], argv: ['--file'] });
-
-    assert.equal(ghCalls[0]?.[3], 'jaybeeuu/agent-cortex');
-  });
-
-  it('normalises a repository URL from the flag to an owner/name slug', async () => {
-    const { ghCalls } = await report({
-      defects: [],
-      argv: ['--file', '--repo', 'https://github.com/acme/widgets.git'],
+  it('writes the report text itself as the item body, under the report\'s own scope', async () => {
+    const { dir, env } = await filingDestination();
+    await report({
+      defects: [createBead({ id: 'bd-14.1', labels: ['defect:docs-drift'], parent: 'bd-14' })],
+      argv: ['--file'],
+      env,
     });
 
-    assert.equal(ghCalls[0]?.[3], 'acme/widgets');
+    const [name] = await itemFiles(dir);
+    const text = await readFile(join(dir, name), 'utf-8');
+
+    assert.match(text, /^title: "Defect report — acme\/widgets — 2026-05-01T10:00:00Z"$/m);
+    assert.match(text, /^date: 2026-05-01T10:00:00Z$/m);
+    assert.match(text, /^source: "review-report"$/m);
+    assert.match(text, /^area: "acme\/widgets"$/m);
+    assert.match(text, /^severity: low$/m);
+    // The measurement is unchanged: the body is the rendered report, verbatim.
+    assert.ok(text.includes('Defect report — acme/widgets'), text);
+    assert.ok(text.includes('1 unconfirmed defect across 1 change.'), text);
+    assert.equal(text.includes('issues/'), false, 'no issue url may reach the item');
+  });
+
+  it('files into the directory --dir names, for that run only', async () => {
+    const { dir } = await filingDestination();
+    const { filed, stdout } = await report({ defects: [], argv: ['--file', '--dir', dir], env: {} });
+
+    assert.equal(filed, join(dir, (await itemFiles(dir))[0]));
+    assert.match(stdout, /dest · --dir/);
+  });
+
+  it('refuses --repo, which no longer chooses a destination', async () => {
+    const { env } = await filingDestination();
+
+    await assert.rejects(
+      report({ defects: [], argv: ['--file', '--repo', 'acme/widgets'], env }),
+      /unknown argument: --repo/,
+    );
+  });
+
+  it('writes one item per run, because a report is a dated snapshot', async () => {
+    const { dir, env } = await filingDestination();
+    const defects = [createBead({ id: 'bd-15.1', labels: ['defect:docs-drift'], parent: 'bd-15' })];
+
+    await report({ defects, argv: ['--file'], env });
+    await report({ defects, argv: ['--file'], env, now: new Date('2026-05-02T10:00:00Z') });
+
+    assert.equal((await itemFiles(dir)).length, 2, 'each snapshot is its own item');
   });
 
   it('names a project with no git remote by its directory', async () => {
@@ -547,56 +582,49 @@ describe('filing', () => {
 // ─── Staged installs ─────────────────────────────────────────────────────────
 
 /**
- * Stub binaries for the three commands a filing run shells out to, so a subprocess reaches no
- * tracker, no git remote and no network. Written async throughout: `check-no-sync` scans test/.
- * @param {string} dir @returns {Promise<{ env: Record<string, string>, ghLog: string }>}
+ * Stub binaries for the two commands a filing run shells out to, so a subprocess reaches no
+ * tracker and no git remote. Written async throughout: `check-no-sync` scans test/.
+ *
+ * `HOME` points into the same workspace, so a run that resolves the default destination writes
+ * there and never into the machine's own home.
+ * @param {string} dir @returns {Promise<Record<string, string>>}
  */
 async function makeStubs(dir) {
   const bin = join(dir, 'bin');
   await mkdir(bin, { recursive: true });
-  const ghLog = join(dir, 'gh.log');
+  const home = join(dir, 'home');
+  await mkdir(home, { recursive: true });
   await writeFile(join(bin, 'bd'), ["#!/usr/bin/env node", "process.stdout.write('[]');"].join('\n'));
-  await writeFile(
-    join(bin, 'gh'),
-    [
-      '#!/usr/bin/env node',
-      "const fs = require('node:fs/promises');",
-      '(async () => {',
-      "  await fs.appendFile(process.env.GH_LOG, JSON.stringify(process.argv.slice(2)) + '\\n');",
-      "  process.stdout.write('https://example.test/issues/1\\n');",
-      '})();',
-    ].join('\n'),
-  );
   await writeFile(
     join(bin, 'git'),
     [
       '#!/usr/bin/env node',
       "if (process.argv[2] === 'remote') { process.stdout.write('git@github.com:acme/widgets.git\\n'); }",
-      'else { process.stdout.write(process.cwd() + \'\\n\'); }',
+      "else { process.stdout.write(process.cwd() + '\\n'); }",
     ].join('\n'),
   );
-  await execFileAsync('chmod', ['755', join(bin, 'bd'), join(bin, 'gh'), join(bin, 'git')]);
+  await execFileAsync('chmod', ['755', join(bin, 'bd'), join(bin, 'git')]);
   return {
-    env: {
-      ...process.env,
-      BD_PATH: join(bin, 'bd'),
-      GH_PATH: join(bin, 'gh'),
-      GIT_PATH: join(bin, 'git'),
-      GH_LOG: ghLog,
-      AGENT_CORTEX_FEEDBACK_REPO: '',
-    },
-    ghLog,
+    ...process.env,
+    HOME: home,
+    BD_PATH: join(bin, 'bd'),
+    GIT_PATH: join(bin, 'git'),
   };
 }
 
 /**
- * Run a report script as its own process, from a directory outside this checkout.
+ * Run a report script as its own process, from a directory outside this checkout, with the
+ * network unreachable: the item is a local file, so a filing run must import no network module.
  * @param {{ script: string, cwd: string, env: Record<string, string>, argv?: string[] }} input
  * @returns {Promise<{ exitCode: number, stdout: string, stderr: string }>}
  */
 async function runScript({ script, cwd, env, argv = ['--file'] }) {
   try {
-    const { stdout, stderr } = await execFileAsync(process.execPath, [script, ...argv], { cwd, env });
+    const { stdout, stderr } = await execFileAsync(
+      process.execPath,
+      ['--import', NETWORK_GUARD.href, script, ...argv],
+      { cwd, env },
+    );
     return { exitCode: 0, stdout, stderr };
   } catch (error) {
     const failure = /** @type {{ code?: number, stdout?: string, stderr?: string }} */ (error);
@@ -604,80 +632,67 @@ async function runScript({ script, cwd, env, argv = ['--file'] }) {
   }
 }
 
-/** The argv of every `gh` call a stub recorded.
- * @param {string} log @returns {Promise<string[][]>} */
-async function ghCalls(log) {
-  try {
-    return (await readFile(log, 'utf-8'))
-      .trim()
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => JSON.parse(line));
-  } catch {
-    return [];
-  }
-}
-
-/** The repository this package declares, as the report must resolve it from an install.
- * @returns {Promise<string>} */
-async function declaredRepo() {
-  const pkg = JSON.parse(await readFile(join(REPO_ROOT, 'package.json'), 'utf-8'));
-  const slug = parseSlug(typeof pkg.repository === 'string' ? pkg.repository : pkg.repository.url);
-  assert.ok(slug !== null, 'the repository this checkout declares is not an owner/name slug');
-  return slug;
+/** The item markdown files below `dir`, relative, sorted.
+ * @param {string} dir @returns {Promise<string[]>} */
+async function itemsBelow(dir) {
+  return (await readdir(dir).catch(() => [])).filter((name) => name.endsWith('.md')).sort();
 }
 
 /**
- * Copy the report skill and the vocabulary it reads into `root`, so they can be run as a
- * vendored copy that carries no install manifest of its own.
+ * Copy the report skill, the vocabulary it reads and the writer it files through into `root`, so
+ * they can be run as a vendored copy that carries no install manifest of its own.
  * @param {string} root @returns {Promise<string>}
  */
 async function vendorSkill(root) {
   const reportDir = join(root, 'skills', 'review-report', 'scripts');
   await mkdir(reportDir, { recursive: true });
   await mkdir(join(root, 'skills', 'review-defects'), { recursive: true });
+  await mkdir(join(root, 'scripts', 'lib'), { recursive: true });
   await copyFile(SCRIPT, join(reportDir, 'report.mjs'));
   await copyFile(VOCABULARY_SKILL_FILE, join(root, 'skills', 'review-defects', 'SKILL.md'));
+  for (const file of ['feedback.mjs', 'yaml-scalar.mjs']) {
+    await copyFile(join(REPO_ROOT, 'scripts', 'lib', file), join(root, 'scripts', 'lib', file));
+  }
   return join(reportDir, 'report.mjs');
 }
 
 describe('staged install', () => {
-  it('files against the repository a staged pi install declares', async () => {
+  it('writes one local item from a staged pi install', async () => {
     const root = await tempRoot.createWorkspace();
     const output = join(root, 'pi');
+    const dest = await tempRoot.createWorkspace();
     await installPi({ root: REPO_ROOT, output, warn: () => {} });
-    const { env, ghLog } = await makeStubs(root);
+    const env = await makeStubs(root);
 
     const run = await runScript({
       script: join(output, 'skills', 'review', 'review-report', 'scripts', 'report.mjs'),
       cwd: root,
-      env,
+      env: { ...env, AGENT_CORTEX_FEEDBACK_DEST: `dir:${dest}` },
     });
 
-    const calls = await ghCalls(ghLog);
     assert.equal(run.exitCode, 0, run.stderr);
-    assert.equal(calls.length, 1);
-    assert.deepEqual(calls[0].slice(0, 4), ['issue', 'create', '--repo', await declaredRepo()]);
-    assert.match(run.stdout, /Filed: https:\/\/example\.test\/issues\/1/);
+    assert.equal((await itemsBelow(dest)).length, 1, run.stdout + run.stderr);
+    assert.match(run.stdout, new RegExp(`Filed: ${dest}/`));
+    assert.equal(run.stdout.includes('issues/'), false, 'no issue may be opened');
   });
 
-  it('files against the repository a staged claude install declares', async () => {
+  it('writes one local item from a staged claude install', async () => {
     const root = await tempRoot.createWorkspace();
     const output = join(root, 'claude');
+    const dest = await tempRoot.createWorkspace();
     await installClaude({ root: REPO_ROOT, output, warn: () => {} });
-    const { env, ghLog } = await makeStubs(root);
+    const env = await makeStubs(root);
 
     const run = await runScript({
       script: join(output, 'skills', 'review-report', 'scripts', 'report.mjs'),
       cwd: root,
-      env,
+      env: { ...env, AGENT_CORTEX_FEEDBACK_DEST: `dir:${dest}` },
     });
 
-    const calls = await ghCalls(ghLog);
     assert.equal(run.exitCode, 0, run.stderr);
-    assert.equal(calls.length, 1);
-    assert.deepEqual(calls[0].slice(0, 4), ['issue', 'create', '--repo', await declaredRepo()]);
-    assert.match(run.stdout, /Filed: https:\/\/example\.test\/issues\/1/);
+    assert.equal((await itemsBelow(dest)).length, 1, run.stdout + run.stderr);
+    assert.match(run.stdout, new RegExp(`Filed: ${dest}/`));
+    assert.equal(run.stdout.includes('issues/'), false, 'no issue may be opened');
   });
 
   it('reads the lens each class names out of a staged install', async () => {
@@ -689,34 +704,42 @@ describe('staged install', () => {
     assert.equal(table.classLens['unsafe-instruction'], 'security');
     assert.equal(table.classLens.unclassified, 'any');
   });
-  it('never files against the manifest of the project the copy sits in', async () => {
+
+  it('files into the default destination from a copy that carries no install manifest', async () => {
     const root = await tempRoot.createWorkspace();
     await writeFile(
       join(root, 'package.json'),
       JSON.stringify({ name: 'consumer-app', repository: 'https://github.com/acme/consumer' }),
     );
     const script = await vendorSkill(root);
-    const { env, ghLog } = await makeStubs(root);
+    const env = await makeStubs(root);
 
     const run = await runScript({ script, cwd: root, env });
 
-    assert.equal(run.exitCode, 1);
-    assert.equal((await ghCalls(ghLog)).length, 0);
-    assert.match(run.stderr, /cannot resolve the feedback repository/);
+    assert.equal(run.exitCode, 0, run.stderr);
+    assert.equal((await itemsBelow(join(env.HOME, '.agent-cortex', 'feedback'))).length, 1, run.stdout);
+    assert.match(run.stdout, /dest · default/);
+    assert.equal(run.stdout.includes('acme/consumer'), false, 'a manifest must choose nothing');
   });
 
-  it('prints the report before it resolves the filing target', async () => {
+  it('prints the report before it writes, so a failed write loses no measurement', async () => {
     const root = await tempRoot.createWorkspace();
     const script = await vendorSkill(root);
-    const { env, ghLog } = await makeStubs(root);
+    const env = await makeStubs(root);
+    // A destination that exists as a file cannot be written into.
+    const notADirectory = join(root, 'dest-is-a-file');
+    await writeFile(notADirectory, 'not a directory\n');
 
-    const run = await runScript({ script, cwd: root, env });
+    const run = await runScript({
+      script,
+      cwd: root,
+      env: { ...env, AGENT_CORTEX_FEEDBACK_DEST: `dir:${notADirectory}` },
+    });
 
     assert.equal(run.exitCode, 1);
-    assert.equal((await ghCalls(ghLog)).length, 0);
     assert.match(run.stdout, /Defect report — acme\/widgets/);
     assert.match(run.stdout, /No defect label is set on any bead/);
-    assert.match(run.stderr, /cannot resolve the feedback repository/);
+    assert.match(run.stderr, /it is a file, not a directory/);
   });
 });
 

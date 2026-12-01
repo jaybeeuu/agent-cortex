@@ -98,13 +98,14 @@ promise that its argument is a model-callable tool.
   install-time variables that differ per harness. `plugin_root` is the anchor; the others
   resolve relative to it (`{base, relative}` specs) so a harness only overrides the single
   root it actually installs into.
-  A path entry whose relative path sits under `docs/` names a document the install ships:
-  both installers copy it from the package root into the staged tree at that relative path
-  (`scripts/lib/docs.mjs`), so a skill can read it on a machine with no checkout. One copy
+  A path entry whose relative path sits under `docs/` or `scripts/lib/` names a file the install
+  ships: both installers copy it from the package root into the staged tree at that relative path
+  (`scripts/lib/docs.mjs`), so a skill can read or run it on a machine with no checkout. One copy
   per install serves every skill that references it, and the token map decides both the
   location and the shipment — `skill_anatomy` is read by both `write-a-skill` and
-  `refactor-skill`. The repo's `docs/` stays the single source of truth; the staged file is
-  a verbatim copy, never a second authored version.
+  `refactor-skill`, and `feedback_writer` is the writer `review-report --file` runs. The repo's
+  `docs/` and `scripts/` stay the single source of truth; the staged file is a verbatim copy,
+  never a second authored version.
   A second shipped doc is declared twice: the `paths` entry sets its install location, and
   `package.json` `files` must list the same path. The test stages from the checkout, so only
   the `files` whitelist catches a doc that the published package omits.

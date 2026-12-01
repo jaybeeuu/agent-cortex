@@ -188,8 +188,8 @@ Generated automatically by changesets. Do not edit `CHANGELOG.md` manually.
   `ralph` included, composes from its `claude/` harness dir).
 - The pi package is materialised by `bin/installers/pi.mjs`: `agent-cortex install pi` stages a
   self-contained pi package in `~/.agent-cortex/pi` (manifest, flat rendered agents, token-substituted
-  skills, the bundled docs that skills read, a copy of `extensions/`, `token-map.json`, and the bundled
-  `pi.packages` closure under
+  skills, the bundled docs and `scripts/lib/` modules the skills read or run, a copy of `extensions/`,
+  `token-map.json`, and the bundled `pi.packages` closure under
   `node_modules/`) and registers that directory with pi through the `pi` CLI — pi's own
   `~/.pi/agent/settings.json` is read, never written. `--output <dir>` stages only (no registration,
   no sweep) and `--dry-run` reports the plan. Once registration succeeds, a one-shot migration sweeps

@@ -1,6 +1,7 @@
 // @ts-check
 // Aggregate the `defect:<class>` labels the review stage applies, measure the pipeline's own
-// state, and print one bounded report. Filing that report upstream is a separate step.
+// state, and print one bounded report. Writing a copy of that report as a local feedback item is
+// a separate step.
 //
 // The class vocabulary is not defined here. `skills/review/review-defects/SKILL.md` owns the
 // closed list of classes and the worked example for each, so this script parses the
@@ -22,17 +23,20 @@
 // of the report, never the whole history of defects. The trend compares snapshots, and the
 // report says so in those words.
 //
-// No retry, no write to the tracker, no network call unless `--file` is passed. Zero
-// dependencies, async throughout, argv arrays only — never a shell string — even though
-// `check-no-sync` does not scan `skills/*/scripts`.
+// No retry, no write to the tracker, no network call at all. `--file` writes one local item
+// through `scripts/lib/feedback.mjs` — the package's only feedback renderer — so the report is
+// never published: no issue, no push, no pull request. Zero dependencies, async throughout, argv
+// arrays only — never a shell string — even though `check-no-sync` does not scan
+// `skills/*/scripts`.
 //
 // Run:
 //
-//   node report.mjs [--baseline <path>] [--record] [--file] [--repo <owner/name>] \
-//     [--json] [--cwd <dir>] [--bd <path>] [--gh <path>] [--git <path>] [--now <rfc3339>]
+//   node report.mjs [--baseline <path>] [--record] [--file] [--json] [--cwd <dir>] \
+//     [--bd <path>] [--git <path>] [--now <rfc3339>]
 
 import { execFile } from 'node:child_process';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
@@ -88,32 +92,12 @@ export const MAX_CLASSES = 3;
 /** Example bead ids printed per class. */
 export const MAX_EXAMPLES = 2;
 
-/** The package whose manifest declares the default feedback target, as published. */
-export const PACKAGE_NAME = '@jaybeeuu/agent-cortex';
-
-/** The package name `install pi` stages: a private build, never published. */
-export const STAGED_PACKAGE_NAME = '@jaybeeuu/agent-cortex-pi';
-
-/** The plugin name `install claude` writes into the Claude plugin manifest. */
-export const PLUGIN_NAME = 'agent-cortex';
-
-/** The Claude plugin manifest, relative to the plugin root an install stages. */
-export const PLUGIN_MANIFEST = '.claude-plugin/plugin.json';
-
 /**
- * The manifests an install carries, and the identity each must declare to be this package's.
- * Both name the same thing — where this package came from — in the shape its harness reads.
- * `test/review-report.test.mjs` stages both installs, so an installer that renames its generated
- * manifest fails there rather than silently losing the default at install time.
- * @type {readonly { file: string, identities: readonly string[] }[]}
+ * The package's only feedback renderer, relative to the package root. A filing run writes its
+ * item through this file, so the report and `ctx feedback` cannot drift into two definitions of
+ * an item.
  */
-const MANIFEST_FILES = [
-  { file: 'package.json', identities: [PACKAGE_NAME, STAGED_PACKAGE_NAME] },
-  { file: PLUGIN_MANIFEST, identities: [PLUGIN_NAME] },
-];
-
-/** Environment override for the feedback repository. */
-export const REPO_ENV = 'AGENT_CORTEX_FEEDBACK_REPO';
+export const WRITER_FILE = join('scripts', 'lib', 'feedback.mjs');
 
 /**
  * The skill that owns the rule behind each class: the file to change when this class keeps
@@ -220,15 +204,16 @@ export class ReportError extends Error {
 /** Injected collaborators, so a test drives the script without a tracker or a network.
  * @typedef {object} ReportDeps
  * @property {Runner} [bd]
- * @property {Runner} [gh]
  * @property {Runner} [git]
  * @property {Date} [now]
  * @property {string} [cwd]
  * @property {string} [scriptPath]
- * @property {string} [envRepo]
+ * @property {Record<string, string | undefined>} [env]  The environment a `--file` run resolves
+ *   its destination from. Never `process.env` in a test, so no case reads the machine's config.
+ * @property {string} [homeDir]  The home a `--file` run resolves its destination from.
  * @property {((chunk: string) => void)} [write]  Sink that receives the report as soon as it is
- *   rendered — before the filing target is resolved — so a run that cannot file still prints what
- *   it measured.
+ *   rendered — before the item is written — so a run that cannot write still prints what it
+ *   measured.
  */
 
 // ─── Vocabulary ──────────────────────────────────────────────────────────────
@@ -953,80 +938,41 @@ export async function identifyProject(git, cwd) {
 }
 
 /**
- * Read the feedback repository out of the manifest of the install this skill ships inside, so no
- * repository is written into shipped code: the default is whatever the installed artefact declares.
- *
- * Two installs, two manifests. `install pi` stages a package whose `package.json` declares the
- * repository; `install claude` stages a Claude plugin whose `.claude-plugin/plugin.json` declares
- * it. Each manifest is read only when it names this package: a manifest carrying any other name is
- * the consuming project's own, and must never become the repository a report is filed against.
- * @param {string} scriptPath @returns {Promise<string | null>}
+ * True when `path` is a regular file; false on any error.
+ * @param {string} path @returns {Promise<boolean>}
  */
-export async function manifestRepo(scriptPath) {
-  let dir = dirname(scriptPath);
-  for (;;) {
-    for (const { file, identities } of MANIFEST_FILES) {
-      const slug = await readManifestRepo(join(dir, file), identities);
-      if (slug !== null) return slug;
-    }
-    const parent = dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
-  }
-}
-
-/**
- * The repository one manifest declares, or null when the file is absent, unparseable, or the
- * manifest of something else.
- * @param {string} file @param {readonly string[]} identities @returns {Promise<string | null>}
- */
-async function readManifestRepo(file, identities) {
-  let manifest;
+async function isFile(path) {
   try {
-    manifest = JSON.parse(await readFile(file, 'utf-8'));
+    return (await stat(path)).isFile();
   } catch {
-    // No manifest here, or one that does not parse: keep walking up.
-    return null;
+    return false;
   }
-  if (!identities.includes(manifest?.name)) return null;
-  const repository = manifest.repository;
-  const value = typeof repository === 'string' ? repository : repository?.url;
-  return typeof value === 'string' ? parseSlug(value) : null;
 }
 
 /**
- * Resolve the repository a report is filed against: the flag, then the environment, then the
- * package manifest's own declaration. Never a hardcoded slug, never a hostname.
- * @param {{ flag: string | null, env: string | undefined, scriptPath: string }} input
- * @returns {Promise<string>}
+ * Locate the package's feedback renderer from this script's own path.
+ *
+ * A filing writes its item through `scripts/lib/feedback.mjs`, so the report and `ctx feedback`
+ * render one shape. The authored layout (`skills/<group>/<name>/scripts`) and the two installed
+ * layouts sit at different depths — pi keeps the group directory, claude flattens it — so walk up
+ * until the package root is found rather than assuming either depth. The walk is the one
+ * {@link vocabularyMarkdown} already makes, for the same reason.
+ * @param {string} scriptPath @returns {Promise<string>}
  */
-export async function resolveRepo({ flag, env, scriptPath }) {
-  for (const [source, value] of [
-    ['--repo', flag],
-    [REPO_ENV, env],
-  ]) {
-    if (value === undefined || value === null || value === '') continue;
-    const slug = parseSlug(value);
-    if (slug === null) {
-      throw new UsageError(`${source} is not an owner/name repository: ${value}`);
-    }
-    return slug;
+export async function locateWriter(scriptPath) {
+  let dir = dirname(scriptPath);
+  for (let depth = 0; depth < 5; depth += 1) {
+    const parent = dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+    const file = join(dir, WRITER_FILE);
+    if (await isFile(file)) return file;
   }
-  const fromManifest = await manifestRepo(scriptPath);
-  if (fromManifest !== null) return fromManifest;
   throw new ReportError(
-    `cannot resolve the feedback repository: pass --repo <owner/name> or set ${REPO_ENV}`,
+    `cannot find ${WRITER_FILE} beside ${scriptPath}: it is the package's only feedback renderer, ` +
+      'and a second one is the drift it exists to prevent',
     { step: 'filing' },
   );
-}
-
-/**
- * The `gh` argv for filing one report. An argv array, never a shell string, so the body
- * reaches `gh` byte for byte.
- * @param {{ repo: string, title: string, body: string }} input @returns {string[]}
- */
-export function filingArgs({ repo, title, body }) {
-  return ['issue', 'create', '--repo', repo, '--title', title, '--body', body];
 }
 
 // ─── CLI ─────────────────────────────────────────────────────────────────────
@@ -1036,11 +982,10 @@ export function filingArgs({ repo, title, body }) {
  * @property {string | null} baseline
  * @property {boolean} record
  * @property {boolean} file
- * @property {string | null} repo
  * @property {boolean} json
  * @property {string | null} cwd
+ * @property {string | null} dir
  * @property {string | null} bd
- * @property {string | null} gh
  * @property {string | null} git
  * @property {string | null} now
  */
@@ -1056,21 +1001,19 @@ export function parseArgs(argv) {
     baseline: null,
     record: false,
     file: false,
-    repo: null,
     json: false,
     cwd: null,
+    dir: null,
     bd: null,
-    gh: null,
     git: null,
     now: null,
   };
-  /** @type {Record<string, 'baseline' | 'repo' | 'cwd' | 'bd' | 'gh' | 'git' | 'now'>} */
+  /** @type {Record<string, 'baseline' | 'cwd' | 'dir' | 'bd' | 'git' | 'now'>} */
   const valued = {
     '--baseline': 'baseline',
-    '--repo': 'repo',
     '--cwd': 'cwd',
+    '--dir': 'dir',
     '--bd': 'bd',
-    '--gh': 'gh',
     '--git': 'git',
     '--now': 'now',
   };
@@ -1104,9 +1047,9 @@ export function parseArgs(argv) {
 }
 
 /**
- * Run one report end to end. The report is printed before anything is filed, so a run without
- * `--file` cannot reach the network at all, and a run that cannot resolve or reach its filing
- * target still prints the report it measured.
+ * Run one report end to end. The report is printed before the item is written, so a run without
+ * `--file` writes nothing at all, and a run that cannot write its item still prints the report it
+ * measured.
  * @param {string[]} argv @param {ReportDeps} deps
  * @returns {Promise<{ stdout: string, model: Model, filed: string | null }>}
  */
@@ -1123,7 +1066,8 @@ export async function runCli(argv, deps = {}) {
   const { classes, classLens } = await readVocabularyTable(scriptPath);
   const { beads, defects } = await collect(bd);
   const model = aggregate({ beads, defects, vocabulary: classes, classLens });
-  model.generatedAt = now.toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const generatedAt = now.toISOString().replace(/\.\d{3}Z$/, 'Z');
+  model.generatedAt = generatedAt;
   model.project = await identifyProject(git, cwd);
 
   /** @type {Comparison | null} */
@@ -1159,22 +1103,35 @@ export async function runCli(argv, deps = {}) {
     await writeFile(baselinePath, `${JSON.stringify(model, null, 2)}\n`);
   }
 
-  // Emit the report here, before the filing target is resolved: what was measured is not
-  // conditional on where it is filed, so a failure to resolve or reach the repository must not
-  // discard it.
+  // Emit the report here, before the item is written: what was measured is not conditional on
+  // where a copy lands, so a destination that cannot be used must not discard it.
   write(stdout);
 
   let filed = null;
   if (options.file) {
-    const repo = await resolveRepo({
-      flag: options.repo,
-      env: deps.envRepo ?? process.env[REPO_ENV],
-      scriptPath,
-    });
-    const gh = deps.gh ?? makeRunner(options.gh ?? process.env.GH_PATH ?? 'gh', cwd);
-    const title = `Defect report — ${model.project} — ${model.generatedAt}`;
-    filed = (await gh(filingArgs({ repo, title, body: report }))).trim().split('\n').pop() ?? null;
-    const filedLine = `Filed: ${filed}\n`;
+    const writer = /** @type {typeof import('../../../../scripts/lib/feedback.mjs')} */ (
+      await import(pathToFileURL(await locateWriter(scriptPath)).href)
+    );
+    const homeDir = deps.homeDir ?? homedir();
+    const destination =
+      options.dir === null
+        ? await writer.resolveDestination(deps.env ?? process.env, homeDir)
+        : writer.directoryDestination(options.dir, homeDir);
+    const item = {
+      title: `Defect report — ${model.project} — ${generatedAt}`,
+      date: generatedAt,
+      source: 'review-report',
+      area: model.project,
+      // A report measures a project's review practice; it claims no single severity.
+      severity: 'low',
+      message: report,
+    };
+    const result = await writer.fileFeedback(item, destination);
+    filed = result.path;
+    const filedLine =
+      `Filed: ${result.path}\n` +
+      `  mode · ${result.created ? 'new item' : 'appended to the existing item'}\n` +
+      `  dest · ${destination.source}\n`;
     stdout += filedLine;
     write(filedLine);
   }
@@ -1186,20 +1143,21 @@ const USAGE = `Usage: node report.mjs [options]
 
   --baseline <path>  Compare against the report kept at this path
   --record           Keep this report at the --baseline path
-  --file             File the report with \`gh issue create\` (the only networked step)
-  --repo <owner/name>  Feedback repository (default: the repository this install declares)
+  --file             Write a local feedback item through scripts/lib/feedback.mjs
+  --dir <path>       File into this directory for this run only (with --file)
   --json             Print the machine-readable model instead of the report
   --cwd <dir>        Directory the tracker and git commands run in
-  --bd --gh --git <path>  Binaries to use (defaults: $BD_PATH, $GH_PATH, $GIT_PATH)
+  --bd --git <path>  Binaries to use (defaults: $BD_PATH, $GIT_PATH)
   --now <rfc3339>    Timestamp to report (default: now)
 
-${REPO_ENV}  Feedback repository, when --repo is absent
+The destination comes from the feedback writer: AGENT_CORTEX_FEEDBACK_DEST, then
+~/.agent-cortex/feedback.json, then ~/.agent-cortex/feedback/. Nothing is published.
 `;
 
 /**
- * The process entry point: print the report, then either file it or print the failure and exit
- * non-zero. The report goes out through a sink that writes it as soon as it is rendered, so a
- * filing failure leaves the measurement on stdout and the reason on stderr.
+ * The process entry point: print the report, then either write the local item or print the
+ * failure and exit non-zero. The report goes out through a sink that writes it as soon as it is
+ * rendered, so a write failure leaves the measurement on stdout and the reason on stderr.
  * @param {string[]} argv @returns {Promise<number>}
  */
 export async function main(argv) {

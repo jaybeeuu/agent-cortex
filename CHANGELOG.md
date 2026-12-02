@@ -1,5 +1,49 @@
 # Changelog
 
+## 5.0.0
+
+### Major Changes
+
+- deb3564: `review-report --file` now writes one local feedback item through `scripts/lib/feedback.mjs` — the
+  writer `ctx feedback` uses — instead of opening an issue. It opens no issue, pushes nothing and
+  reaches no network, so a report about this tool no longer lands in a public record. The item's area
+  is the report's own scope and its body is the rendered report, unchanged.
+
+  `--repo` and `AGENT_CORTEX_FEEDBACK_REPO` are gone, and with them the manifest repository lookup and
+  the `gh issue create` request. **An existing command that passes `--repo` now exits with
+  `unknown argument: --repo`.** Remove the flag: the destination comes from the writer, so it is
+  `--dir <path>` for one run, then `AGENT_CORTEX_FEEDBACK_DEST`, then `~/.agent-cortex/feedback.json`,
+  then `~/.agent-cortex/feedback/`. A copy that carries no install manifest files too, because no
+  manifest is read.
+
+  Both installs now also ship the shared `scripts/lib/` modules a shipped skill script runs, so
+  `--file` works from a staged pi or Claude install and not only from a checkout.
+
+### Minor Changes
+
+- 03fd6b5: Report what a feature cost in the retro evidence helper. `skills/review/retro/scripts/evidence.mjs`
+  now prints `schemaVersion: 2` with a `cost` object per session and per stage — billed tokens,
+  peak context, dollars, and wall-clock start, end and duration — and a `totals` object for the whole
+  feature. Billed tokens sum `input`, `output`, `cacheRead`, `cacheWrite` and `reasoning`; peak
+  context is the highest `totalTokens` in the window, never a sum. A measure the transcripts do not
+  carry is `null` and a `reason` names it. One session belongs to one stage chore, so a file that
+  resolves to more than one is reported as a `violations` entry and costed to no stage.
+
+### Patch Changes
+
+- 13835b6: `bd-tool` now states the rule that decides when a parent-child edge blocks readiness.
+
+  A `parent-child` edge does not block a bead on its own. Reproduced on bd 1.3.1, a child stayed
+  `bd ready` while its parent's own `is_blocked` flag was clear, and one open `blocks` dependency on
+  the parent blocked every descendant. The skill states the two dependency types that block —
+  `blocks` and `conditional-blocks` — the `waits-for` gate, which blocks on the target's open children
+  rather than on the target itself, the parent statuses that never block, and the parenting rule that
+  follows: parent a deliverable to an epic only when the epic is not itself blocked — a looser test
+  than `bd ready`, which also excludes `in_progress`, `blocked`, `deferred`, `pinned` and `hooked`
+  beads — and record any deliberate unparenting with `bd note`. It points at `bd ready --explain` for
+  a block the parent's own dependency caused, and at `bd dep tree` plus `bd children` for a
+  `waits-for` gate, where `bd blocked` names only the parent.
+
 ## 4.1.0
 
 ### Minor Changes

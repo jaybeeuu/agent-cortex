@@ -85,6 +85,12 @@ Generated automatically by changesets. Do not edit `CHANGELOG.md` manually.
   repository settings and `main` requires linear history, so a branch's own commit shape never
   reaches `main`. `docs/commit-signing.md` records why squash is the only landing path that
   produces a signed commit.
+- **Stacked PRs are permitted, and the dependency must also be in the bead graph**: a branch may
+  base on another branch, but only when the same ordering is recorded with `bd dep add <waiting>
+  <blocked-on>`, so the bead graph stays the ordering source of truth and the branch base is only
+  a delivery detail. A stack with no such edge is still a mistake. A stack merged out of order
+  shows phantom conflicts on byte-identical content, and the fix is a rebase onto the base branch,
+  never a merge.
 - **Mid-branch sync**: bringing a behind branch up to date is a *separate* decision from landing —
   rebase it onto its base branch locally (`main`, or `epic/<id>` for a feature branch inside an
   epic), never merge the base in. `commit.gpgsign=true` re-signs the rewritten commits

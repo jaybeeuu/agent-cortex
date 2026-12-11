@@ -106,3 +106,38 @@ The capabilities one agent may use, authored once for that agent and rendered in
 The set is not harness metadata: it is what the agent can do, and it is what the harness enforces. A
 set authored twice — once per harness — drifts, and the drift is silent, so it is authored once and
 checked against the text that names the tools. See capability, tool.
+
+# phase
+
+One box on the loop's coarse map: a unit of the cycle that one actor finishes before the loop hands
+off, such as recording an idea, planning, or retro. A phase is named by what it completes, never by
+the mechanism that runs it.
+
+A phase is not a stage. A stage is one box on the fine map and always a member of the pipeline; a
+phase may contain many stages, one, or none. See stage, actor, loop.
+
+# actor
+
+The band a phase sits in: the human, the plan agent, ralph, or a stage worker. Every phase belongs
+to exactly one actor, so a hand-off between actors is where the loop drawing shows work changing
+hands. See phase, loop.
+
+# stage
+
+One box on the loop's fine map: a unit of pipeline work, defined once in
+`skills/planning/create-task/pipeline.json` and carried on its chore bead as the label `stage:<id>`
+— `code`, `verify`, the four `review-*` lenses, `review-coordinator`, `document`, `post-merge`,
+`housekeeping`.
+
+The label is the routing key: `create-chores` builds the tree from it and `run-pipeline-stage` reads
+it to choose a playbook. A stage therefore exists before a worker is dispatched to it, and the set
+of stages is a contract rather than a drawing. See phase.
+
+# loop
+
+The cycle from recording an idea, through planning and execution, to the fixes a retro returns.
+Drawn at two grains: the coarse map of phases and actors, and the fine map of stages inside ralph's
+run of one task.
+
+The cycle is open today: it stops at housekeeping, because nothing invokes a retro. See phase,
+actor, stage.

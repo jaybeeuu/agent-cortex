@@ -1,8 +1,10 @@
 // The unscored-state repair is carried by rendered skill text: record-idea scores
 // the idea it just created, and hitl-queue and prioritise score every unscored
-// bead their report names before presenting a ranking. These tests stage both
-// installs and read the rendered skills, so an install that loses either
-// instruction fails here instead of silently letting unscored beads accumulate.
+// bead their report names in the current writable workspace before presenting a
+// ranking, leaving read-only-scope rows unscored and naming strategise when the
+// strategy is missing or invalid. These tests stage both installs and read the
+// rendered skills, so an install that loses either instruction fails here instead
+// of silently letting unscored beads accumulate.
 // Both stages go to workspaces under a per-process temp root that a file-level
 // after() hook removes, and the checkout's own sources are never read as the
 // artefact under test — only the staged trees are.
@@ -80,32 +82,66 @@ describe("scoring instructions render on both harnesses", () => {
     }
   });
 
-  it("hitl-queue tells the caller to score every unscored bead the report names before presenting", async () => {
+  it("hitl-queue tells the caller to score every unscored bead the report names in the current writable workspace before presenting", async () => {
     const rendered = await stageBoth();
 
     for (const harness of /** @type {const} */ (["pi", "claude"])) {
       const skill = rendered[harness].hitlQueue;
       assert.match(
         skill,
-        /score every unscored bead the report names before presenting/i,
-        `${harness} hitl-queue scores the unscored beads before presenting`,
+        /score every unscored bead the report names in the current writable workspace before presenting/i,
+        `${harness} hitl-queue scores the writable workspace's unscored beads before presenting`,
       );
       assert.match(skill, /rice\.mjs/, `${harness} hitl-queue names the scoring script`);
       assert.match(skill, /read-only/i, `${harness} hitl-queue keeps the report script read-only`);
+      assert.match(
+        skill,
+        /Leave unscored rows from read-only scopes unscored/i,
+        `${harness} hitl-queue leaves read-only-scope rows unscored`,
+      );
+      assert.match(
+        skill,
+        /do not count toward that condition/i,
+        `${harness} hitl-queue excludes read-only-scope rows from repeating the pass`,
+      );
     }
   });
 
-  it("prioritise tells the caller to score every unscored bead the report names before presenting", async () => {
+  it("prioritise tells the caller to score every unscored bead the report names in the current writable workspace before presenting", async () => {
     const rendered = await stageBoth();
 
     for (const harness of /** @type {const} */ (["pi", "claude"])) {
       const skill = rendered[harness].prioritise;
       assert.match(
         skill,
-        /score every unscored bead the report names before presenting/i,
-        `${harness} prioritise scores the unscored beads before presenting`,
+        /score every unscored bead the report names in the current writable workspace before presenting/i,
+        `${harness} prioritise scores the writable workspace's unscored beads before presenting`,
       );
       assert.match(skill, /rice\.mjs/, `${harness} prioritise names the scoring script`);
+      assert.match(
+        skill,
+        /Leave unscored rows from read-only scopes unscored/i,
+        `${harness} prioritise leaves read-only-scope rows unscored`,
+      );
+      assert.match(
+        skill,
+        /do not count toward that condition/i,
+        `${harness} prioritise excludes read-only-scope rows from repeating the pass`,
+      );
+    }
+  });
+
+  it("defines the missing or invalid strategy path in all three skills", async () => {
+    const rendered = await stageBoth();
+
+    for (const harness of /** @type {const} */ (["pi", "claude"])) {
+      for (const skillName of /** @type {const} */ (["recordIdea", "hitlQueue", "prioritise"])) {
+        const skill = rendered[harness][skillName];
+        assert.match(skill, /missing or invalid strategy/i, `${harness} ${skillName} names the missing or invalid strategy`);
+        assert.match(skill, /exits? 1/i, `${harness} ${skillName} states the refusal exit code`);
+        assert.match(skill, /writes nothing/i, `${harness} ${skillName} states the refusal writes nothing`);
+        assert.match(skill, /strategise/i, `${harness} ${skillName} names strategise as the fix`);
+      }
     }
   });
 
@@ -124,7 +160,7 @@ describe("scoring instructions render on both harnesses", () => {
     const bounds = {
       recordIdea: ["5. **Score the bead in the same turn.**", "6. **Verify the record.**"],
       hitlQueue: ["3. **Score every unscored bead", "4. **Report it as printed**"],
-      prioritise: ["Score every unscored bead the report names before presenting the ranking:", "Skip a bead whose stored"],
+      prioritise: ["Score every unscored bead the report names in the current writable workspace before presenting the ranking:", "Skip a bead whose stored"],
     };
 
     for (const skill of /** @type {const} */ (["recordIdea", "hitlQueue", "prioritise"])) {

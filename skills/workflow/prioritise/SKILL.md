@@ -46,7 +46,7 @@ node <strategise-scripts>/strategy.mjs validate
 
 Load [score-bead](../score-bead/SKILL.md) and follow it, once per candidate bead. It reads the same rubric, writes one `rice` record per bead, and stores the `strategyVersion` it scored against. Do not restate its formula here.
 
-Score every unscored bead the report names before presenting the ranking: the queue script stays read-only and never writes a score, so the calling agent performs the writes through `score-bead`'s `rice.mjs` (`{{PATH:skills/workflow/score-bead/scripts/rice.mjs}}`). Never skip one or guess its figures.
+Score every unscored bead the report names in the current writable workspace before presenting the ranking: the queue script stays read-only and never writes a score, so the calling agent performs the writes through `score-bead`'s `rice.mjs` (`{{PATH:skills/workflow/score-bead/scripts/rice.mjs}}`). Never skip one or guess its figures. Leave unscored rows from read-only scopes unscored: they cannot be scored from this workspace, and the scope rule forbids a write there. If the strategy is missing or invalid, step 1 already stopped the run, and `rice.mjs` exits 1 and writes nothing; report the missing or invalid strategy and name `strategise` instead of skipping silently or looping.
 
 Skip a bead whose stored `strategyVersion` already matches the file's current version: the record is current, and re-scoring it wastes a run.
 
@@ -54,7 +54,7 @@ Skip a bead whose stored `strategyVersion` already matches the file's current ve
 
 Load [hitl-queue](../hitl-queue/SKILL.md) and follow it. It prints one ordered list across every configured scope, applies the deadline factors, and quotes the daily line. Do not restate its formula here either.
 
-If the report still names unscored beads, return to step 2 and score every one before presenting the ranking; never present an order that hides an unscored row or guess a figure to fill it.
+If the report still names unscored beads in the current writable workspace, return to step 2 and score every one before presenting the ranking; unscored rows from read-only scopes do not count toward that condition. Never present an order that hides an unscored row or guess a figure to fill it.
 
 Report the list as printed. A wish for a different order is a challenge to the rubric, which is [strategise](../strategise/SKILL.md)'s — see [CHALLENGE.md](../strategise/CHALLENGE.md) — never an edit to a score or a position.
 
@@ -64,13 +64,16 @@ Report the list as printed. A wish for a different order is a challenge to the r
 - Red flag: copying the RICE formula or the deadline factors into this skill instead of loading the skill that owns them.
 - Red flag: moving one score to change the order. The order follows the rubric, so the rubric is what changes.
 - Red flag: writing to the strategy file from here. Only `strategise` bumps the version.
-- Red flag: presenting a ranking while the report names unscored beads, or letting the queue script write a score — score every named bead through `score-bead` first.
+- Red flag: presenting a ranking while the report names unscored beads in the current writable workspace, or letting the queue script write a score — score every named writable bead through `score-bead` first.
+- Red flag: scoring an unscored row from a read-only scope, or looping on one because the repeat condition includes it — leave it unscored and report it cannot be scored from this workspace.
+- Red flag: skipping the scoring pass silently when the strategy is missing or invalid, instead of reporting it and naming `strategise`.
 
 ## Verification checklist
 
 - [ ] `node <strategise-scripts>/strategy.mjs validate` exited `0` before anything was scored or ranked.
 - [ ] Each scored bead carries a `rice` record whose `strategyVersion` is the version `validate` printed.
-- [ ] Every unscored bead the report named was scored through `score-bead`'s `rice.mjs` before presenting, and the queue was re-run so each takes its place.
+- [ ] Every unscored bead the report named in the current writable workspace was scored through `score-bead`'s `rice.mjs` before presenting, and the queue was re-run so each takes its place; unscored rows from read-only scopes stayed unscored.
+- [ ] A missing or invalid strategy left no score written, and the caller reported it and named `strategise` instead of skipping silently or looping.
 - [ ] The order was reported from the `hitl-queue` run, not recomputed by hand.
 - [ ] No strategy file was written by this run.
 

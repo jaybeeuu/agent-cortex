@@ -60,7 +60,7 @@ Capture an idea that is not implementation-ready as a `bd` bead labelled `kind:i
      --rationale "fresh idea — no stated evidence — How to judge confidence"
    ```
 
-   Never skip the write because the figure looks weak: an unscored bead is invisible to the ranking, while a `0.3` is visible and is refined when the idea is fleshed out.
+   Never skip the write because the figure looks weak: an unscored bead is invisible to the ranking, while a `0.3` is visible and is refined when the idea is fleshed out. If the strategy is missing or invalid, `rice.mjs` exits 1 and writes nothing: report the missing or invalid strategy, name `strategise` as the fix, and do not skip the failure silently or retry in a loop.
 
 6. **Verify the record.** `bd show <id>` to confirm the fields landed (including the `rice` metadata), and `bd lint <id>` to confirm no section is missing. Fix anything the lint flags before reporting.
 
@@ -108,7 +108,7 @@ Output: `bd create "Idea: secret-scanning gate" -l kind:idea,execution:hitl -p 3
 - [ ] Idea was pressure-tested; weak points were challenged.
 - [ ] Implementation questions were asked, with at most two adaptive follow-ups.
 - [ ] A `kind:idea` + `execution:hitl` bead exists (`bd show <id>` confirms both labels).
-- [ ] The created bead carries `rice` metadata immediately, scored in the same turn with `score-bead`'s `rice.mjs` at confidence `0.3` (the strategy's no-evidence rung).
+- [ ] The created bead carries `rice` metadata immediately, scored in the same turn with `score-bead`'s `rice.mjs` at confidence `0.3` (the strategy's no-evidence rung) — or, when the strategy is missing or invalid, `rice.mjs` exited 1 writing nothing and the report named `strategise`.
 - [ ] Description, `--design`, `--notes`, and `--acceptance` carry their `##` section markers.
 - [ ] `bd lint <id>` is clean.
 - [ ] Record contains no implementation detail beyond the recorded mechanism thoughts.

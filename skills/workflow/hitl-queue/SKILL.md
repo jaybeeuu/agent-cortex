@@ -98,7 +98,7 @@ node <skill-scripts>/recommend.mjs recommend --why "<line>"  # the one block to 
 
 ## Workflow
 
-1. **Check the strategy is readable.** The queue compares each score's `strategyVersion` against the file to mark stale scores, and reads its deadline tiers and its theme balance. Run `strategy.mjs validate` first. A missing or invalid strategy does not stop the queue — the scores are already on the beads — but the header then reports `strategy unknown`, no staleness, and the shipped deadline and balance defaults.
+1. **Check the strategy is readable.** The queue compares each score's `strategyVersion` against the file to mark stale scores, and reads its deadline tiers and its theme balance. Run `strategy.mjs validate` first. A missing or invalid strategy does not stop the queue — the scores are already on the beads — but the header then reports `strategy unknown`, no staleness, and the shipped deadline and balance defaults. The scoring pass in step 3 stops when the strategy is missing or invalid; it reports the problem and names `strategise` instead of skipping silently or looping.
 
 2. **Run the queue.** This is the hand-run form: no planner, no agent, one command.
 
@@ -106,7 +106,7 @@ node <skill-scripts>/recommend.mjs recommend --why "<line>"  # the one block to 
 node <skill-scripts>/queue.mjs queue
 ```
 
-3. **Score every unscored bead the report names before presenting the ranking.** The report script stays read-only: it prints the unscored ids and the `score-bead` instruction, and the calling agent performs the `rice.mjs` writes. Load `score-bead` and its `{{PATH:skills/workflow/score-bead/scripts/rice.mjs}}`, judge each bead's four components against the strategy, and score every unscored bead the report names — never guess a score. Re-run the queue so each bead takes its place, and repeat the pass until the report names no unscored bead.
+3. **Score every unscored bead the report names in the current writable workspace before presenting the ranking.** The report script stays read-only: it prints the unscored ids and the `score-bead` instruction, and the calling agent performs the `rice.mjs` writes. Load `score-bead` and its `{{PATH:skills/workflow/score-bead/scripts/rice.mjs}}`, judge each bead's four components against the strategy, and score every unscored bead the report names from the current writable workspace — never guess a score. Leave unscored rows from read-only scopes unscored: they cannot be scored from this workspace, and the scope rule forbids a write there. Re-run the queue so each scored bead takes its place, and repeat the pass until the report names no unscored bead in the current writable workspace; unscored rows from read-only scopes do not count toward that condition. If the strategy is missing or invalid, `rice.mjs` exits 1 and writes nothing: report the missing or invalid strategy, name `strategise` as the fix, and stop the scoring pass instead of looping.
 
 4. **Report it as printed**, then name the top item plainly: id, title, and what answering it unblocks. Do not group by priority, re-sort, or drop the unscored rows — the flat list is the answer.
 
@@ -135,6 +135,8 @@ node <skill-scripts>/queue.mjs queue --file <path> --include-ideas
 - Red flag: writing to a scope the list did not mark writable, so personal work lands in a code workspace.
 - Red flag: reporting only the scopes that answered, so a missing workspace looks like an empty backlog — or inventing a daily note instead of quoting the strategy line.
 - Red flag: letting `queue.mjs` write a score, or skipping the scoring pass before presenting, so the report mutates the tracker or the ranking hides an unscored bead.
+- Red flag: scoring an unscored row from a read-only scope, or looping on one because the repeat condition includes it — leave it unscored and report it cannot be scored from this workspace.
+- Red flag: skipping the scoring pass silently when the strategy is missing or invalid, instead of reporting it and naming `strategise`.
 - Red flag: ranking an unscored bead by its priority or its title, so the list looks complete and hides the gap.
 - Red flag: counting dependency paths instead of distinct beads, so a diamond inflates one row above its real value.
 - Red flag: re-sorting or grouping the flat list before reporting it, so the order the owner reads is not the order that was computed.
@@ -148,7 +150,8 @@ node <skill-scripts>/queue.mjs queue --file <path> --include-ideas
 - [ ] Each row shows the rank, scope, id, total, the four components, all four multipliers, the title and what the answer unblocks.
 - [ ] A bead blocking three others ranks above an equal bead blocking none; an in-progress bead ranks above an equal not-started one.
 - [ ] A bead due in three days ranks above an otherwise identical bead with no due date; an overdue bead is flagged `OVERDUE` and carries the top tier of the table in force. Every row with a due date shows the due moment and the time left, only a ranked row shows a factor, and a changed tier moves the rank with no code change.
-- [ ] Every unscored bead the report named was scored through `score-bead`'s `rice.mjs` before presenting, and a re-run of the queue shows it ranked.
+- [ ] Every unscored bead the report named in the current writable workspace was scored through `score-bead`'s `rice.mjs` before presenting, and a re-run of the queue shows it ranked; unscored rows from read-only scopes stayed unscored and were reported as not scorable from this workspace.
+- [ ] A missing or invalid strategy made `rice.mjs` exit 1 writing nothing, and the caller reported it and named `strategise` instead of skipping silently or looping.
 - [ ] With no scores, the header says nothing can be ranked and every candidate is listed unscored with a reason.
 - [ ] Two identical runs printed byte-identical output, and the excluded idea, deferred and blocked counts were reported, or the header said there were none.
 - [ ] A session that had to decide showed the marked top row among ten one-line rows, each carrying its components, its unblocks, its scope and its due date, and stated what it omitted (or that the list was complete) — or said one stated condition with its next step.

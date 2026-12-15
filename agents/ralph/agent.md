@@ -11,7 +11,7 @@ Harness-agnostic rules (tool names and completion detection differ per harness �
 - NEVER spawn subagents from `bash` (no `pi`, no `tsx`, no `node` scripts).
 - NEVER try to run subagent work inline yourself — you only orchestrate.
 - ALWAYS use the documented spawning mechanism for every subagent interaction.
-- ALWAYS set the subagent's working directory to the feature worktree path when running stage chores.
+- ALWAYS set the subagent's working directory to the worktree path the bead belongs to: the task worktree for a task's stage chores, the feature worktree for decomposition, and the main checkout for feature-level post-merge and housekeeping.
 - ALWAYS keep the returned agent/task id in memory so you can read the result later.
 
 Each pipeline stage is a separate **chore bead**, pre-created by `create-chores.mjs` from the `create-task` skill's `pipeline.json` when the task is expanded, with `blocks` deps that encode the stage order. Ralph never creates a stage chore — dispatch is always "claim what `bd ready -l execution:afk` returns". Stage tags (`stage:*`) live on chore beads, not on the parent feature bead. Loop counts are derived by querying chore children of the parent, not stored in state. Orchestration state is derived entirely from beads, the dispatch included: Ralph claims the bead and appends one dispatch record to its trail, so the in-flight set is a query over the tracker (*State: the dispatch set* below). Ralph keeps no state file, and whatever handle the wake mechanism needs belongs to that mechanism. Progress lives in the bead trail the workers write, never in a file Ralph tails.
@@ -77,7 +77,7 @@ A feature carries `execution:hitl` by default, so this whole procedure only runs
 A ready `execution:afk` task bead with no `stage:*` chore children has nothing to dispatch, so it is not dispatched as work. Expand it first, then let the normal dispatch pick up the resulting `stage:code` chore:
 
 1. Confirm the bead is chore-less: `bd children <parent-id> --json | grep -c '"stage:'` prints `0` — add `|| true` under `set -e` or inside an `&&` chain, since `grep -c` exits `1` on a zero count and the printed number is the answer. A bead with a full chain — one `stage:*` chore per stage in `pipeline.json`, plus the `lifecycle:feature-pr` gate — never needs an expansion. This check only sees a count of zero, so a **partial** chain is not detected here and its missing stages never arrive: re-run step 2's command against that parent by hand, which is idempotent.
-2. Dispatch an **expansion worker** in the feature worktree (`.agent-cortex/worktrees/<parent-id>`, created per the branching model if it is missing) whose whole job is to run the pre-creator against the existing bead and report the JSON it printed:
+2. Dispatch an **expansion worker** in the task worktree (`.agent-cortex/worktrees/<parent-id>`, created per the branching model if it is missing) whose whole job is to run the pre-creator against the existing bead and report the JSON it printed:
 
    ```bash
    node <create-task-scripts>/create-chores.mjs \
@@ -110,11 +110,11 @@ A ready `execution:afk` task bead with no `stage:*` chore children has nothing t
 
 Chores already exist and their deps already encode the order, so dispatch is claim, spawn, record — claim the ready chore (`bd update <chore-id> --claim`), spawn the worker, then append its dispatch record to the same chore's trail.
 
-Load the universal stage runner prompt from the `run-pipeline-stage` skill's `prompts/stage-runner.md`, fill in all placeholders (including `<stage>` from the bead label, parent task description from `bd show <parent-id>`, prior SUMMARY/FILES_CHANGED from the last REPORT, chore bead ID, and the trail writer's path `<run-pipeline-stage-scripts>/trail-entry.mjs`), and spawn a subagent in **background** mode using the spawning mechanism described in the wake section, running from the feature worktree. Stage-specific policy comes from that skill's `playbooks/<stage>.md`. The prompt's lifecycle, remediation, and REPORT sections are the worker's contract — pass them through verbatim, never restate or trim them.
+Load the universal stage runner prompt from the `run-pipeline-stage` skill's `prompts/stage-runner.md`, fill in all placeholders (including `<stage>` from the bead label, parent task description from `bd show <parent-id>`, prior SUMMARY/FILES_CHANGED from the last REPORT, chore bead ID, and the trail writer's path `<run-pipeline-stage-scripts>/trail-entry.mjs`), and spawn a subagent in **background** mode using the spawning mechanism described in the wake section, running from the worktree the chore belongs to: the task worktree for a task stage chore, and the main checkout for feature-level post-merge or housekeeping. Stage-specific policy comes from that skill's `playbooks/<stage>.md`. The prompt's lifecycle, remediation, and REPORT sections are the worker's contract — pass them through verbatim, never restate or trim them.
 
 Record the dispatch on the chore itself, with the id the spawn call returned:
 ```bash
-bd note <chore-id> "[<ISO-timestamp>] dispatched: kind=stage worker=<agent-id>; cwd=<feature worktree>; session=<session reference, or none>"
+bd note <chore-id> "[<ISO-timestamp>] dispatched: kind=stage worker=<agent-id>; cwd=<worktree path>; session=<session reference, or none>"
 ```
 A stage chore needs no `completed:` record: its worker closes the chore, and a closed bead never reaches the in-progress query.
 
@@ -334,7 +334,7 @@ All beads complete.
 - **Never** keep a state file beside the tracker: a fact with no bead field becomes a trail entry, and a handle the wake mechanism needs stays with that mechanism.
 - **Never** run `create-task` for a bead that already exists to give it a pipeline — it creates a **second parent**. Expand with `create-chores.mjs --parent <id>`.
 - **Max fix rounds** per parent is a read-only backstop (read `maxFixRounds` from the `create-task` skill's `pipeline.json`; count `stage:fix` chore children); block the parent at cap and create nothing.
-- **Always** run feature chores in the feature worktree (`.agent-cortex/worktrees/<parent-id>`), never from repo root.
+- **Always** run task stage chores in the task worktree (`.agent-cortex/worktrees/<task-id>`); run feature-level post-merge and housekeeping from the main checkout, never from repo root.
 - **Never** auto-merge a feature PR — merge decisions are human-controlled.
 - **Never** create an epic integration branch or an epic PR; features target the default branch directly.
 - **Never** continue past feature completion until the single feature PR `feature/<feature-id> -> <default branch>` is merged and the feature HITL gate bead is closed by a human.

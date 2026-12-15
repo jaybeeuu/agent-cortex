@@ -36,6 +36,9 @@
 - `OUTCOME: BLOCKED` — count the parent's existing `stage:fix` children against
   `maxFixRounds` in `skills/planning/create-task/pipeline.json`. Under cap, create a
   `stage:fix` chore **plus a fresh `stage:document` chore** blocked on it
-  (`bd dep add <fresh> <fix> --type blocks`) so documentation is retried after the fix. At cap,
-  block the parent and create nothing.
+  (`bd dep add <fresh> <fix> --type blocks`) so documentation is retried after the fix, and
+  re-block the task's `stage:integrate` chore behind the fresh document
+  (`bd dep add <integrate> <fresh> --type blocks`) because the closed document chore no longer
+  gates it. Re-block any later stage of the task chain the same way, in `pipeline.json` order.
+  At cap, block the parent and create nothing.
 - Report `COMMIT`, `PUSHED`, and `PR: none`.

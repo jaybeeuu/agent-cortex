@@ -9,9 +9,7 @@ A **fork** is one authored text that renders a different mechanism on each harne
 nothing downstream branches on the harness. Each section below records one fork: what it is, the
 value on each harness, the authored home, and why the fork exists instead of a single mechanism.
 
-Two forks are documented here, both extracted from `## Agent Conventions` in `AGENTS.md`. ralph's
-idle watch (`{{CAPABILITY:idle_watch}}`) is a third of the same shape, and its rationale stays in
-`AGENTS.md`.
+Three forks are documented here, all extracted from `## Agent Conventions` in `AGENTS.md`.
 
 ## The planner ↔ ralph peer channel
 
@@ -78,3 +76,27 @@ self-paced re-prompt, while `Monitor` is an event watcher behind a feature flag 
 machine cannot rely on a gated capability, so the row names the mechanism every session has.
 Re-check that flag before changing the row; do not promote `Monitor` on the strength of its presence
 in the binary.
+
+## ralph's idle watch
+
+**What the fork is.** The watch forks through the single row `{{CAPABILITY:idle_watch}}`:
+
+| Token | pi | claude |
+|---|---|---|
+| `{{CAPABILITY:idle_watch}}` | `idle_watch`, this package's own extension | the built-in `ScheduleWakeup` tool |
+
+**Authored home.** The policy is authored once in `agents/ralph/agent.md` (`## Idle watch`) with the
+detail in `skills/workflow/ralph/REFERENCE.md` (`## Idle Watch`). The shared text states only what
+both mechanisms do (the session resumes, the check runs again, only a changed answer resumes it)
+and never a call shape. The no-watcher fallback is plain prose in its own subsection, so both
+renders keep it.
+
+**Why the fork exists.** Unlike `post_merge_watch`, both values are model-callable tools, so the
+row is also named in ralph's per-harness `tools` lists: a mechanism left out of that list is one
+the model cannot call, which would leave the policy as prose it cannot act on.
+`test/capability-map.test.mjs` holds the `idle_watch` row and ralph's per-harness `tools` lists;
+`test/ralph-idle-watch-render.test.mjs` stages both installs to prove the fork.
+
+**Why the policy states no bound.** pi's watch is session-scoped with no tick limit, while
+`ScheduleWakeup` spends a scheduled instant. The shared rule is therefore only that ralph arms the
+watch at startup, and arms it again whenever a wake finds it gone.

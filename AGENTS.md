@@ -6,7 +6,7 @@ links the page that carries its reasoning.
 ## What This Repo Is
 
 A personal collection of custom agents, skills, PI extensions and Claude hooks, shipped to pi and
-Claude Code. It publishes to npm as `agent-cortex`, installs into `~/.agent-cortex/`, and is then
+Claude Code. It publishes to npm as `@jaybeeuu/agent-cortex`, installs into `~/.agent-cortex/`, and is then
 used by other projects on other machines: the installed package, not this checkout, is the thing
 being designed, so every rule must hold on an arbitrary machine.
 
@@ -15,7 +15,9 @@ being designed, so every rule must hold on an arbitrary machine.
 - A rule belongs in shipped code (`skills/`, `agents/`, `extensions/`, `hooks/`, `bin/`, `lib/`)
   only when it is true on an arbitrary machine. Facts about *this* checkout — branch bases, merge
   method, signature rules, required checks, release mechanics — belong in `AGENTS.md`, `docs/`, or
-  the tracker; evidence from this repository is a sample, not the specification.
+  the tracker; evidence from this repository is a sample, not the specification. A one-off
+  instruction for this checkout — "merge these PRs now", "rebase that branch" — never becomes
+  shipped policy unless the owner says the policy itself should change.
 - Never hardcode a path, hostname, harness version, or CI provider into shipped code. Read it from
   the environment, or make it configuration with a documented default.
 - A check that only passes because this checkout is present is not a check. Stage an install and
@@ -52,7 +54,7 @@ check parses — `major`, `minor`, `patch` or `none`. `style-versioning` owns th
 - A skill's group and its name prefix name the subject, never the moment the skill fires; names are kebab-case. The rule, and how to place a new skill: `docs/skills/skill-anatomy.md` (_Naming and grouping_).
 - The six groups own: `engineering/` the coding loop, its instruments and the practice they improve; `planning/` scope, spec and decomposition; `productivity/` workflow tooling an agent reaches for by itself; `review/` auditing the work produced and the practice followed; `style/` conventions and standards for code and prose; `workflow/` orchestration and pipeline machinery.
 - A skill names a document it reads, or a bundled script it runs, with a `{{PATH:...}}` token, never a repo-relative path and never a filesystem search. The token map's `docs/` and `scripts/lib/` entries are exactly the files an install ships.
-- Add a utility script to `scripts/` when an operation is deterministic and would otherwise be regenerated each time.
+- Add a utility script to `scripts/` when an operation is deterministic and would otherwise be regenerated each time. A `skills/<group>/<name>/` directory with no `SKILL.md` is not tooling: both installers skip it silently, and `pnpm check:skills` does not flag it, because that check scans `SKILL.md` files only.
 - **`report.mjs` searches the filesystem twice, and both searches are recorded forks**, because an install puts these files at a different depth from the authored tree — pi keeps `skills/<group>/<name>/`, claude flattens it to `skills/<name>/`. `locateWriter` walks up from the script's own path for `scripts/lib/feedback.mjs`, which it imports at run time: an authored specifier is resolved by node, not by the composer, so no token can substitute it, and the `feedback_writer` and `feedback_writer_scalar` `paths` rows exist only to ship that module and `scripts/lib/yaml-scalar.mjs` — a second renderer, or a second copy of the shared module, is the drift they prevent. `vocabularyMarkdown` walks up for `review-defects/SKILL.md` and parses its table at run time: a token renders one install's path at install time, while the walk also reaches the copy `test/review-report.test.mjs` vendors into a temp root, and one vocabulary file serves the authored tree, both installs and that copy.
 
 ## Agent Conventions

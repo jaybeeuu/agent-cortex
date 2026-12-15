@@ -47,16 +47,4 @@ Stopping means simply **stop**: there is no poll timer to kill and no wait to ca
 
 ## Background idle watch (Claude Code)
 
-The background watch monitors the bead queue and nudges the session when work needs attention. On Claude Code, this uses Claude Code's built-in `ScheduleWakeup` tool.
-
-### Arming the watch
-
-Arm the watch at startup, and arm it again whenever a wake finds it gone. The wake resumes the session so the check runs again. The check is `skills/workflow/ralph/scripts/idle-check.mjs`, resolved relative to the package root, or the `AGENT_CORTEX_IDLE_WATCH_CHECK` environment variable when set.
-
-### Re-arming
-
-On each wake (whether from a subagent completion or an idle nudge), check if the watch is armed. If not, arm it again. This is self-healing.
-
-### Stopping
-
-During shutdown or HITL pause, stop the watch.
+The background watch monitors the bead queue and nudges the session when work needs attention. On Claude Code, this uses Claude Code's built-in `ScheduleWakeup` tool. The check the watch runs is {{PATH:skills/workflow/ralph/scripts/idle-check.mjs}}.

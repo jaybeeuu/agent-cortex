@@ -19,7 +19,7 @@ A queue is not a priority. The RICE score is `score-bead`'s judgement, the band 
 
 ## When NOT to use
 
-- Judging one bead's components — use `score-bead`. This skill reads a score, it never makes one.
+- Judging one bead's components — use `score-bead`. The queue script reads a score and never writes one; the calling agent runs the scoring pass below through `score-bead`.
 - Writing or bumping the rubric the score rests on — use `strategise`.
 - Choosing what to *build* next with an agent — `ralph` drains `execution:afk` beads, and ideas are ranked by `flesh-out-idea`.
 - Recording a new idea — use `record-idea`.
@@ -106,9 +106,9 @@ node <skill-scripts>/recommend.mjs recommend --why "<line>"  # the one block to 
 node <skill-scripts>/queue.mjs queue
 ```
 
-3. **Report it as printed**, then name the top item plainly: id, title, and what answering it unblocks. Do not group by priority, re-sort, or drop the unscored rows — the flat list is the answer.
+3. **Score every unscored bead the report names before presenting the ranking.** The report script stays read-only: it prints the unscored ids and the `score-bead` instruction, and the calling agent performs the `rice.mjs` writes. Load `score-bead` and its `{{PATH:skills/workflow/score-bead/scripts/rice.mjs}}`, judge each bead's four components against the strategy, and score every unscored bead the report names — never guess a score. Re-run the queue so each bead takes its place, and repeat the pass until the report names no unscored bead.
 
-4. **Score what is unscored, one bead at a time.** Load `score-bead`, judge the four components against the strategy, and record the score. Re-run the queue; the bead takes its place.
+4. **Report it as printed**, then name the top item plainly: id, title, and what answering it unblocks. Do not group by priority, re-sort, or drop the unscored rows — the flat list is the answer.
 
 ```bash
 node <skill-scripts>/queue.mjs queue --file <path> --include-ideas
@@ -134,7 +134,7 @@ node <skill-scripts>/queue.mjs queue --file <path> --include-ideas
 
 - Red flag: writing to a scope the list did not mark writable, so personal work lands in a code workspace.
 - Red flag: reporting only the scopes that answered, so a missing workspace looks like an empty backlog — or inventing a daily note instead of quoting the strategy line.
-- Red flag: scoring a bead inside this skill, so the queue's order rests on an unreviewed number.
+- Red flag: letting `queue.mjs` write a score, or skipping the scoring pass before presenting, so the report mutates the tracker or the ranking hides an unscored bead.
 - Red flag: ranking an unscored bead by its priority or its title, so the list looks complete and hides the gap.
 - Red flag: counting dependency paths instead of distinct beads, so a diamond inflates one row above its real value.
 - Red flag: re-sorting or grouping the flat list before reporting it, so the order the owner reads is not the order that was computed.
@@ -148,6 +148,7 @@ node <skill-scripts>/queue.mjs queue --file <path> --include-ideas
 - [ ] Each row shows the rank, scope, id, total, the four components, all four multipliers, the title and what the answer unblocks.
 - [ ] A bead blocking three others ranks above an equal bead blocking none; an in-progress bead ranks above an equal not-started one.
 - [ ] A bead due in three days ranks above an otherwise identical bead with no due date; an overdue bead is flagged `OVERDUE` and carries the top tier of the table in force. Every row with a due date shows the due moment and the time left, only a ranked row shows a factor, and a changed tier moves the rank with no code change.
+- [ ] Every unscored bead the report named was scored through `score-bead`'s `rice.mjs` before presenting, and a re-run of the queue shows it ranked.
 - [ ] With no scores, the header says nothing can be ranked and every candidate is listed unscored with a reason.
 - [ ] Two identical runs printed byte-identical output, and the excluded idea, deferred and blocked counts were reported, or the header said there were none.
 - [ ] A session that had to decide showed the marked top row among ten one-line rows, each carrying its components, its unblocks, its scope and its due date, and stated what it omitted (or that the list was complete) — or said one stated condition with its next step.

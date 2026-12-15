@@ -338,6 +338,32 @@ describe("create-chores for a feature child task", () => {
   });
 });
 
+describe("create-chores for a task with a non-feature parent", () => {
+  it("creates no feature-level chores under a parent that is not a feature", async () => {
+    const beads = [
+      { id: "epic-1", title: "Epic", labels: ["execution:hitl"], type: "epic" },
+      { id: "task-1", title: "Task", labels: ["execution:afk"], parent: "epic-1", type: "task" },
+    ];
+    await withFakeBd(beads, async ({ run, readState }) => {
+      const { exitCode, stdout, stderr } = await run(["--parent", "task-1"]);
+      assert.equal(exitCode, 0, stderr);
+      const mapping = JSON.parse(stdout);
+      const state = await readState();
+
+      assert.deepEqual(
+        Object.keys(mapping).filter((key) => ["featurePrReview", "post-merge", "housekeeping"].includes(key)),
+        [],
+        "the mapping carries no feature-level role",
+      );
+      assert.deepEqual(
+        state.beads.filter((bead) => bead.parent === "epic-1" && bead.id !== "task-1"),
+        [],
+        "no gate or settlement chore is created under the non-feature parent",
+      );
+    });
+  });
+});
+
 describe("create-chores through the shipped formula", () => {
   it("pours the task stage chain once and creates the feature-level chores under the feature", async () => {
     await withFakeBd(featureWithTasks(), async ({ run, readState }) => {

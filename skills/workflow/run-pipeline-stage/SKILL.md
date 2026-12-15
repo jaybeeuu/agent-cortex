@@ -43,7 +43,7 @@ bd tag <id> stage:<stage>
 ```
 
 7. Dispatch one subagent per stage with the composed prompt — spawn it with {{CAPABILITY:task}}. The prompt already ends with the REPORT contract; never compose one without it. A session with no subagent tool cannot dispatch: stop and say so rather than substituting a backgrounded CLI run, which has no completion signal.
-8. Verify the delivery against the worktree — `node scripts/lib/verify-worker-tree.mjs --worktree <abs-worktree> --base <base>` exits 0 only for a clean tree with a commit ahead of base. A worker whose REPORT claims `OUTCOME: SUCCESS` over a dirty tree has not delivered; re-dispatch it instead of advancing. `post-merge` and `housekeeping` change no files and deliver no commit, so skip this check for those two stages.
+8. Verify the delivery against the worktree — `node scripts/lib/verify-worker-tree.mjs --worktree <abs-worktree> --base <base>` exits 0 only for a clean tree with a commit ahead of base. A worker whose REPORT claims `OUTCOME: SUCCESS` over a dirty tree has not delivered; re-dispatch it instead of advancing. `post-merge`, `housekeeping` and `integrate` change no files and deliver no commit, so skip this check for those three stages.
 9. On the REPORT: route forward per _Routing_ below. Do **not** close the leaf bead — the worker closed it before reporting.
 
 Each step leaves observable state — a claimed bead, a `stage:` tag, worker notes and a closed bead, a verified commit, and a REPORT that drives the next action.
@@ -54,14 +54,15 @@ The worker built anything this stage needed; routing picks up whatever `bd ready
 
 | Stage complete | Condition | Next action |
 | `code` | `OUTCOME: SUCCESS` | Dispatch the ready `stage:verify` chore |
-| `verify` | `OUTCOME: SUCCESS` | Dispatch the ready `stage:review` chore |
-| `review` | `OUTCOME: SUCCESS` | Dispatch the ready `stage:document` chore |
+| `verify` | `OUTCOME: SUCCESS` | Dispatch the ready review lens chores: `stage:review-behaviour`, `stage:review-quality`, `stage:review-tests`, `stage:review-security` |
+| `review-behaviour` / `review-quality` / `review-tests` / `review-security` | `OUTCOME: SUCCESS` | Closing the last lens unblocks the ready `stage:review-coordinator` chore; dispatch it |
+| `review-coordinator` | `OUTCOME: SUCCESS` | Dispatch the ready `stage:document` chore |
 | `fix` | `OUTCOME: SUCCESS` | Dispatch the ready re-run chore that was blocked on the fix |
 | `document` | `OUTCOME: SUCCESS` | Dispatch the ready `stage:integrate` chore |
 | `integrate` | `OUTCOME: SUCCESS` | Create nothing — the worker merged the task branch into the feature branch and closed the task; ralph opens the single feature PR when every implementation task under the feature is closed |
 | `post-merge` | `OUTCOME: SUCCESS` | Create nothing — the merge commit's CI run is green; the closed chore is the record |
 | `housekeeping` | `OUTCOME: SUCCESS` | Create nothing — this is the last stage; its closed chore ends the pipeline |
-| `code` / `verify` / `review` / `fix` / `document` / `integrate` | `OUTCOME: BLOCKED` | Create nothing — the worker built `stage:fix` + a fresh instance of its own stage; dispatch the ready fix chore |
+| `code` / `verify` / the review stages / `fix` / `document` / `integrate` | `OUTCOME: BLOCKED` | Create nothing — the worker built `stage:fix` + a fresh instance of its own stage; dispatch the ready fix chore |
 | `post-merge` | `OUTCOME: BLOCKED` | Create nothing — the worker left its chore **open** and the check filed one P1 escalation bead; report the escalation id and the run URL, and do not re-dispatch |
 | `housekeeping` | `OUTCOME: BLOCKED` | Create nothing — the worker left its chore **open**; hand the surviving worktrees to a human. Do not re-dispatch it automatically |
 | any | parent status `blocked` | Nothing — the worker or the cap backstop blocked it; record it for shutdown |
@@ -80,7 +81,7 @@ On `OUTCOME: BLOCKED` the worker creates its own chain — a `stage:fix` chore c
 |---|---|
 | `code` | `stage:fix` → fresh `stage:code` |
 | `verify` | `stage:fix` → fresh `stage:verify` |
-| `review` | `stage:fix` → fresh `stage:review` |
+| any review stage | `stage:fix` → fresh instance of that same review stage |
 | `document` | `stage:fix` → fresh `stage:document` |
 | `integrate` | `stage:fix` → fresh `stage:integrate` |
 | `fix` | `stage:fix` → fresh `stage:fix` |
@@ -170,7 +171,7 @@ stage: the commit is the evidence, the report is the claim.
 
 ## See Also
 
-- [REFERENCE.md](REFERENCE.md) — parent settlement: who closes a parent feature bead, which labels count as a merge, and the four verdicts of `close-settled-parent.mjs`.
+- [REFERENCE.md](REFERENCE.md) — parent settlement: who closes a settled parent bead, which labels count as settlement evidence, and the four verdicts of `close-settled-parent.mjs`.
 - [create-task](../../planning/create-task/SKILL.md) — owns `pipeline.json`: stages, `maxFixRounds`, and the stage templates.
 - [bd-tool](../../productivity/bd-tool/SKILL.md) — bead mechanics beyond the commands used here.
 - [ralph](../ralph/SKILL.md) — runs many stage beads concurrently and consumes this skill's trail and REPORT contracts.

@@ -21,11 +21,12 @@
 // Convergence is not inherited from the pour: a second pour silently duplicates
 // the whole tree, so the formula is poured only into a parent with no stage chore
 // yet. Both paths read the parent's children (`bd children <parent-id> --json`)
-// and adopt an existing child by its role label — `stage:<id>` for a stage chore,
-// `lifecycle:feature-pr` for the gate — creating only what is missing, so
-// re-running after a failed expansion is the recovery path. A step a partly failed
-// rollback left behind is adopted by the role the pour itself recorded for it, so no
-// stage ever holds two chores.
+// and adopt an existing child by its `stage:<id>` label, creating only what is
+// missing, so re-running after a failed expansion is the recovery path. The
+// feature-level chores are adopted separately from the feature's children by their
+// `lifecycle:*` labels (`lifecycle:feature-pr`, `lifecycle:post-merge`,
+// `lifecycle:housekeeping`). A step a partly failed rollback left behind is adopted
+// by the role the pour itself recorded for it, so no stage ever holds two chores.
 //
 // Adoption ignores bead status and reads only labels: a chore a later stage
 // already closed is still adopted and reprinted in the mapping, which keeps a
@@ -203,14 +204,6 @@ function say(line) {
  * @property {Set<string>} blocks  Beads it already depends on with a `blocks` dep
  */
 
-/**
- * Read the parent's children once and index the ones this script owns by their role
- * label. Scoped to that parent's children, so a stray chore belonging to another bead
- * is never adopted. When a role label appears more than once the first-listed child
- * wins, so a converged re-run is deterministic.
- * @param {string} parentId
- * @returns {Promise<Map<string, Adoptable>>} Keyed by `stage:<id>` or `lifecycle:feature-pr`
- */
 /**
  * @typedef {object} ChildBead
  * @property {string} id

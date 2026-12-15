@@ -61,9 +61,10 @@ a broken implementation is `defect:test-cannot-fail`.
 
 - You own this leaf bead: record the trail entry through `scripts/trail-entry.mjs`, then
   `bd close <id> --reason=...` on both outcomes (see `prompts/stage-runner.md`, _Trail entries_).
-- `OUTCOME: SUCCESS` — create nothing; the orchestrator routes to `document`.
+- `OUTCOME: SUCCESS` — create nothing; the orchestrator routes to the next ready review stage:
+  the coordinator once all four lenses are closed, then `document` after the coordinator.
 - `OUTCOME: BLOCKED` — count the parent's existing `stage:fix` children against
   `maxFixRounds` in `skills/planning/create-task/pipeline.json`. Under cap, create a
-  `stage:fix` chore carrying the full `BLOCKING_ISSUES` list **plus a fresh `stage:review`
-  chore** blocked on it (`bd dep add <fresh> <fix> --type blocks`), and re-block `document`
-  behind the fresh bead. At cap, block the parent and create nothing.
+  `stage:fix` chore carrying the full `BLOCKING_ISSUES` list **plus a fresh instance of that
+  review stage chore** blocked on it (`bd dep add <fresh> <fix> --type blocks`), and re-block
+  `document` behind the fresh bead. At cap, block the parent and create nothing.

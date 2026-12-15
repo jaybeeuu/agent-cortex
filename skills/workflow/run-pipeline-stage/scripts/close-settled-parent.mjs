@@ -1,26 +1,27 @@
 // @ts-check
 // Close a settled parent bead: every child closed, and at least one piece of
-// merge or post-merge evidence on record.
+// settlement evidence on record — a merge or an integration.
 //
 // Why this exists: the pipeline's own stages close their own chores, and
 // nothing revisits the parent afterwards. `bd close <parent>` then refuses
-// with "N open child issue(s)" while the gate, the post-merge check and the
-// housekeeping chore are still in flight, so a bead that followed the
-// documented path ends with every child closed, the parent `in_progress`, and
-// a human left to notice. Both the `post-merge` and `housekeeping` playbooks
-// call this script, so the closure is a deterministic step rather than a
-// model's judgement.
+// with "N open child issue(s)" while the remaining stage chores are still in
+// flight, so a bead that followed the documented path ends with every child
+// closed, the parent `in_progress`, and a human left to notice. The
+// `integrate`, `post-merge` and `housekeeping` playbooks call this script, so
+// the closure is a deterministic step rather than a model's judgement.
 //
 // Evidence rule — a parent is settled only when a *closed* child carries the
-// PR merge gate label (`lifecycle:feature-pr`) or the post-merge check label
-// (`lifecycle:post-merge` / `stage:post-merge`). The gate closes after a human
-// merges, and the post-merge chore closes only on a passed check, so either
-// label is a merge on record. A parent whose children were all closed by hand
-// and carry neither label is left alone: closing it would claim a merge that
+// PR merge gate label (`lifecycle:feature-pr`), the post-merge check labels
+// (`lifecycle:post-merge` / `stage:post-merge`), or the integration label
+// (`stage:integrate`). The gate closes after a human merges, the post-merge
+// chore closes only on a passed check, and the integrate chore closes only after
+// the task branch merged into the feature branch, so each label is a settlement
+// on record. A parent whose children were all closed by hand and carry none of
+// them is left alone: closing it would claim a merge or integration that
 // nothing recorded.
 //
 // Idempotent: a parent already closed is reported as `skipped: already closed`
-// and nothing is written, so both stages may call it on every run.
+// and nothing is written, so the calling stages may run it on every run.
 
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";

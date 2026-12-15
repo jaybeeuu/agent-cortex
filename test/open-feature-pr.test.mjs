@@ -98,6 +98,26 @@ describe("openFeaturePr", () => {
     assert.deepEqual(bd.notes, []);
   });
 
+  it("ignores an open execution:hitl planning bead when deciding readiness", async () => {
+    const bd = fakeBd([
+      { id: "task-1", status: "closed", labels: ["execution:afk"], type: "task" },
+      { id: "plan-1", status: "open", labels: ["execution:hitl"], type: "task" },
+      { id: "gate-1", status: "open", labels: ["execution:hitl", "lifecycle:feature-pr"], type: "task" },
+    ]);
+    const gh = fakeGh();
+    const git = fakeGit();
+    const report = await openFeaturePr({
+      feature: "feature-1",
+      repo: "/repo",
+      gh: gh.runner,
+      bd: bd.runner,
+      git: git.runner,
+    });
+    assert.equal(report.outcome, "opened");
+    assert.equal(report.exitCode, 0);
+    assert.deepEqual(report.openTasks, []);
+  });
+
   it("opens one PR from feature/<feature-id> into the default branch and records the URL on the gate", async () => {
     const bd = fakeBd([
       { id: "task-1", status: "closed", labels: ["execution:afk"], type: "task" },

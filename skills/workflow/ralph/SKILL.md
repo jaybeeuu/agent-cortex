@@ -5,7 +5,7 @@ description: "Run every ready execution:afk bead end-to-end — decomposing feat
 
 # Ralph
 
-Ralph is a parallel orchestration loop. It advances `execution:afk` beads through pipeline-stage chores (`code` → `verify` → the review lenses → `document` → `integrate`), dispatching each unit as a background subagent in its parent's worktree. Implementation tasks run on `task/<task-id>` cut from `feature/<feature-id>`; after `integrate` the task branch is merged into the feature branch and the task closes. When every implementation task under a feature is closed, Ralph opens the single feature PR from `feature/<feature-id>` into the default branch and pauses for the human merge. Ralph never writes code itself — it dispatches, tracks, and reports.
+Ralph is a parallel orchestration loop. It advances `execution:afk` beads through pipeline-stage chores (`code` → `verify` → the four review lenses → `review-coordinator` → `document` → `integrate`), dispatching each unit as a background subagent in its parent's worktree. Implementation tasks run on `task/<task-id>` cut from `feature/<feature-id>`; after `integrate` the task branch is merged into the feature branch and the task closes. When every implementation task under a feature is closed, Ralph opens the single feature PR from `feature/<feature-id>` into the default branch and pauses for the human merge. Ralph never writes code itself — it dispatches, tracks, and reports.
 
 One query decides what ralph works on: **`bd ready -l execution:afk`**. Features, tasks and chores all arrive through it, and each bead's *shape* — not a second `bd` filter — decides which procedure carries it: a childless feature is decomposed, a bead with no stage chores is expanded, a stage chore is dispatched. An `execution:afk` bead is therefore never invisible to ralph for lacking a `stage:*` label, and ralph never invents a narrower "only stage chores" predicate that would hide one.
 
@@ -72,10 +72,11 @@ On each completion notification (a background agent finished):
    |-----------------|-----------|-------------|
    | `code` | — | Closing the code chore unblocks the pre-created verify chore |
    | `fix` | — | Closing the fix chore unblocks the fresh stage chore it was wired to |
-   | `verify` | `OUTCOME: SUCCESS` | Closing the verify chore unblocks the review chore |
+   | `verify` | `OUTCOME: SUCCESS` | Closing the verify chore unblocks the four review lens chores |
    | `verify` | `OUTCOME: BLOCKED` | Create nothing — the worker built `stage:fix` + a fresh `stage:verify`; dispatch the ready fix chore |
-   | `review` | `OUTCOME: SUCCESS` | Closing the review chore unblocks the document chore |
-   | `review` | `OUTCOME: BLOCKED` | Create nothing — the worker built `stage:fix` + a fresh `stage:review`; dispatch the ready fix chore |
+   | `review-behaviour` / `review-quality` / `review-tests` / `review-security` | `OUTCOME: SUCCESS` | Closing the last lens unblocks the pre-created `stage:review-coordinator` chore |
+   | `review-behaviour` / `review-quality` / `review-tests` / `review-security` / `review-coordinator` | `OUTCOME: BLOCKED` | Create nothing — the worker built `stage:fix` + a fresh instance of that review stage; dispatch the ready fix chore |
+   | `review-coordinator` | `OUTCOME: SUCCESS` | Closing the coordinator unblocks the document chore |
    | `document` | `OUTCOME: SUCCESS` | Closing the document chore unblocks the task's ready `stage:integrate` chore; dispatch it |
    | `integrate` | `OUTCOME: SUCCESS` | The task branch was merged into `feature/<feature-id>` and the task closed. If every implementation task under the feature is now closed, open or reuse the single feature PR (`feature/<feature-id>` → default branch) with `open-feature-pr.mjs`, report its URL, and record it on the feature gate; never create an epic branch or epic PR |
    | `post-merge` | `OUTCOME: SUCCESS` | Nothing further — the feature merge commit's CI run is green; the chore's close is the record, and the stage closed the feature when it was settled |

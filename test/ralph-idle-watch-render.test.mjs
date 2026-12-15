@@ -26,6 +26,7 @@ const CLI_PATH = join(ROOT, "bin", "agent-cortex.mjs");
 const REFERENCE_HEADING = "## Idle Watch";
 const AGENT_HEADING = "## Idle watch";
 const WAKE_HEADING = "## Wake mechanism";
+const IDLE_WATCH_HEADING = "## Background idle watch";
 const FALLBACK_HEADING = "### No mechanism in this session";
 
 /** Where each harness materialises the two authored homes: pi keeps the grouped
@@ -195,6 +196,20 @@ describe("ralph's idle watch renders per harness", () => {
       const { own, other } = MECHANISM[harness];
       assert.ok(tools.includes(own), `${harness} grants ralph ${own}`);
       assert.ok(!tools.includes(other), `${harness} does not grant ralph ${other}`);
+    }
+  });
+
+  it("names each harness's own mechanism in its wake section, and not the other's", async () => {
+    const { pi, claude } = await stageBoth();
+
+    for (const [harness, agent] of /** @type {const} */ ([
+      ["pi", pi.agent],
+      ["claude", claude.agent],
+    ])) {
+      const wake = section(agent, IDLE_WATCH_HEADING);
+      const { own, other } = MECHANISM[harness];
+      assert.ok(wake.includes(own), `${harness} wake section names ${own}`);
+      assert.ok(!wake.includes(other), `${harness} wake section names no ${other}`);
     }
   });
 });

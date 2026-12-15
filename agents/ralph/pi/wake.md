@@ -85,7 +85,7 @@ Nothing to kill: stopping means simply **stop calling `wait_for_agents`**. There
 
 ## Background idle watch (PI)
 
-The background watch monitors the bead queue and nudges the session when work needs attention. On PI, this uses the `idle_watch` tool from the `@cryptolibertus/pi-peer` package.
+The background watch monitors the bead queue and nudges the session when work needs attention. On PI, this uses the `idle_watch` tool from this package's own `idle-watch` extension (`extensions/idle-watch`).
 
 ### Arming the watch
 

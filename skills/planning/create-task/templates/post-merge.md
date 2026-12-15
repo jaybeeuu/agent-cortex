@@ -14,9 +14,10 @@ node <run-pipeline-stage-scripts>/trail-entry.mjs \
 Evidence for a post-merge stage: the check exit status, the commit, and the escalation bead id when one was filed.
 
 ## Instructions
-This stage verifies the merge, so **do not work in the bead worktree**. Run the check from the
-repository's main checkout — the directory that holds `.agent-cortex/worktrees/` — because the
-commit it reads landed on the base branch, not on the feature branch.
+This feature-level stage verifies the single feature PR merge, so **do not work in a worktree**. Run
+the check from the repository's main checkout — the directory that holds
+`.agent-cortex/worktrees/` — because the commit it reads landed on the base branch, not on the
+feature branch.
 
 1. **Run the check once** from the main checkout:
    ```bash

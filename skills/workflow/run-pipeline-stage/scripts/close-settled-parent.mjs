@@ -73,6 +73,14 @@ export const PR_GATE_LABEL = "lifecycle:feature-pr";
  */
 export const POST_MERGE_LABELS = ["lifecycle:post-merge", "stage:post-merge"];
 
+/**
+ * The integrate stage's label: a closed implementation-task child records that
+ * its task branch was integrated into the feature branch. A task parent closes
+ * once every stage chore is closed and one carries this label.
+ * @type {readonly string[]}
+ */
+export const INTEGRATE_LABELS = ["stage:integrate"];
+
 // BD_PATH env override lets machines where bd is not on PATH pin a location.
 const BD_PATH = process.env.BD_PATH || "bd";
 const execFileAsync = promisify(execFile);
@@ -87,7 +95,9 @@ const execFileAsync = promisify(execFile);
 export function evidenceLabel(child) {
   const labels = child.labels ?? [];
   if (labels.includes(PR_GATE_LABEL)) return PR_GATE_LABEL;
-  return POST_MERGE_LABELS.find((label) => labels.includes(label)) ?? null;
+  return POST_MERGE_LABELS.find((label) => labels.includes(label))
+    ?? INTEGRATE_LABELS.find((label) => labels.includes(label))
+    ?? null;
 }
 
 /**
@@ -202,7 +212,7 @@ const USAGE = [
   "Usage: node close-settled-parent.mjs --parent <bead-id> [--json]",
   "",
   "Closes a parent bead when every child is closed and at least one closed child",
-  `carries ${PR_GATE_LABEL} or one of ${POST_MERGE_LABELS.join(", ")}.`,
+  `carries ${PR_GATE_LABEL}, one of ${POST_MERGE_LABELS.join(", ")}, or one of ${INTEGRATE_LABELS.join(", ")}.`,
   "",
   "Prints one line per parent: `closed`, `skipped: children open`,",
   "`skipped: no merge evidence`, or `skipped: already closed`.",
@@ -250,7 +260,7 @@ function formatReport(report) {
     case "children open":
       return `skipped: children open — ${report.bead} (${report.openChildren.join(", ")})\n`;
     case "no merge evidence":
-      return `skipped: no merge evidence — ${report.bead} (no closed child carries ${PR_GATE_LABEL} or ${POST_MERGE_LABELS.join("/")})\n`;
+      return `skipped: no merge evidence — ${report.bead} (no closed child carries ${PR_GATE_LABEL}, ${POST_MERGE_LABELS.join("/")}, or ${INTEGRATE_LABELS.join("/")})\n`;
     case "already closed":
       return `skipped: already closed — ${report.bead} (nothing to do)\n`;
   }

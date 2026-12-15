@@ -131,20 +131,22 @@ A fresh instance of this stage is required: the bead you are closing cannot re-r
 
 ## Deliver before reporting
 
-A stage is delivered when its work is committed and pushed — not when the REPORT says so. The
-orchestrator opens the feature PR from this branch, so uncommitted work never reaches review, and a
-dirty worktree counts as a failed stage whatever the outcome line claims.
+A stage is delivered when its work is committed and pushed — not when the REPORT says so.
+Uncommitted work never reaches the feature branch that the single feature PR reviews, and a dirty
+worktree counts as a failed stage whatever the outcome line claims.
 
-1. Commit on the current branch: `git add -A && git commit -m "<stage>(<parent-id>): <summary>"`.
-2. Push the branch: `git push -u origin HEAD`.
-3. Report `COMMIT`, `PUSHED`, and `PR`. The `document` stage also opens or updates the feature PR
-   and reports its URL, after proving it ready as that stage's playbook states; every earlier stage
-   reports `PR: none`.
+1. Commit on the current task branch: `git add -A && git commit -m "<stage>(<parent-id>): <summary>"`.
+2. Push the task branch: `git push -u origin HEAD`.
+3. Report `COMMIT`, `PUSHED`, and `PR: none`. The `document` stage no longer opens a PR; every task
+   stage reports `PR: none` until ralph opens one feature PR after all implementation tasks close.
 
 **Exception — `housekeeping`.** It changes no files, so it commits and pushes nothing. Report
 `COMMIT: none` and `PUSHED: no` with `OUTCOME: SUCCESS`; never create an empty commit.
 **Exception — `post-merge`.** It changes no files either: always report `COMMIT: none` and
 `PUSHED: no`, whatever the check's exit status.
+**Exception — `integrate`.** It merges the task branch into the feature branch and changes no
+files: report the integrated feature-branch commit from its script as `COMMIT`, `PUSHED: no`, and
+`PR: none`.
 
 ## Instructions
 1. Read and follow the playbook file listed above.
@@ -158,7 +160,7 @@ End your response with a `---REPORT---` block in exactly this format:
 ```
 ---REPORT---
 BEAD_ID: <id>
-STAGE_COMPLETED: <code|verify|review|document|post-merge|housekeeping|fix>
+STAGE_COMPLETED: <code|verify|review|document|integrate|post-merge|housekeeping|fix>
 SUMMARY: <2-3 sentence summary of what was done>
 FILES_CHANGED: <comma-separated list, or "none">
 COMMIT: <sha of the stage commit, or "none">

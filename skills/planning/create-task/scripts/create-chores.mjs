@@ -1,6 +1,6 @@
 // @ts-check
-// Pre-create the pipeline stage chores for a task bead, plus the feature PR
-// review gate, from `pipeline.json`.
+// Pre-create the pipeline stage chores for an implementation task bead, plus the
+// feature-level PR gate and settlement chores, from `pipeline.json`.
 //
 // Two paths, chosen once per run and stated once on stderr:
 //
@@ -62,9 +62,27 @@ import { promisify } from 'node:util';
  */
 
 /**
+ * @typedef {object} FeatureGate
+ * @property {string} title
+ * @property {string} description
+ * @property {string[]} labels
+ */
+
+/**
+ * @typedef {object} FeatureStage
+ * @property {string} id
+ * @property {string} title
+ * @property {string} description
+ * @property {string[]} labels
+ * @property {string[]} dependsOn
+ */
+
+/**
  * @typedef {object} Pipeline
  * @property {number} maxFixRounds
  * @property {Stage[]} stages
+ * @property {FeatureGate} featureGate
+ * @property {FeatureStage[]} featureStages
  */
 
 /**
@@ -193,28 +211,107 @@ function say(line) {
  * @param {string} parentId
  * @returns {Promise<Map<string, Adoptable>>} Keyed by `stage:<id>` or `lifecycle:feature-pr`
  */
-async function readAdoptable(parentId) {
-  const raw = await run(['bd', 'children', parentId, '--json']);
-  /** @type {Array<{ id: string, labels?: string[], dependencies?: Dependency[] }>} */
-  const children = raw === '' ? [] : JSON.parse(raw);
+/**
+ * @typedef {object} ChildBead
+ * @property {string} id
+ * @property {string[]} [labels]
+ * @property {Dependency[]} [dependencies]
+ * @property {string} [type]
+ * @property {string} [issue_type]
+ * @property {string} [status]
+ */
 
+/**
+ * @param {string} parentId
+ * @returns {Promise<ChildBead[]>}
+ */
+async function readChildren(parentId) {
+  const raw = await run(['bd', 'children', parentId, '--json']);
+  return raw === '' ? [] : JSON.parse(raw);
+}
+
+/**
+ * @param {string} beadId
+ * @returns {Promise<Record<string, unknown> | undefined>}
+ */
+async function readBead(beadId) {
+  const raw = await run(['bd', 'show', beadId, '--json']);
+  const parsed = raw === '' ? [] : JSON.parse(raw);
+  return Array.isArray(parsed) ? parsed[0] : parsed;
+}
+
+/**
+ * The `blocks` dependencies a child already carries.
+ * @param {ChildBead} child
+ * @returns {Set<string>}
+ */
+function blocksOf(child) {
+  return new Set(
+    (child.dependencies ?? [])
+      .filter((dep) => dep.type === 'blocks')
+      .map((dep) => dep.depends_on_id),
+  );
+}
+
+/**
+ * Task stage chores are adopted by their `stage:<id>` label. Feature-level
+ * settlement chores live under the feature bead and are never adopted from a task.
+ * @param {string} parentId
+ * @returns {Promise<Map<string, Adoptable>>}
+ */
+async function readAdoptable(parentId) {
+  const children = await readChildren(parentId);
   /** @type {Map<string, Adoptable>} */
   const adoptable = new Map();
 
   for (const child of children) {
-    const blocks = new Set(
-      (child.dependencies ?? [])
-        .filter((dep) => dep.type === 'blocks')
-        .map((dep) => dep.depends_on_id),
-    );
-
+    const blocks = blocksOf(child);
     for (const label of child.labels ?? []) {
-      if (label !== 'lifecycle:feature-pr' && !label.startsWith('stage:')) { continue; }
+      if (!label.startsWith('stage:')) { continue; }
       if (!adoptable.has(label)) { adoptable.set(label, { id: child.id, blocks }); }
     }
   }
 
   return adoptable;
+}
+
+/**
+ * True when a feature child is an implementation task: an AFK task bead, not a
+ * planning bead, a stage chore, or a feature-level settlement bead.
+ * @param {ChildBead} child
+ * @returns {boolean}
+ */
+function isImplementationTask(child) {
+  const labels = child.labels ?? [];
+  if (!labels.includes('execution:afk')) { return false; }
+  if (labels.some((label) => label.startsWith('stage:') || label.startsWith('lifecycle:'))) { return false; }
+  const type = child.issue_type ?? child.type;
+  return type === undefined || type === 'task';
+}
+
+/**
+ * Read a feature's children once, indexing the three feature-level roles and
+ * collecting the implementation tasks the gate must wait on.
+ * @param {string} featureId
+ * @returns {Promise<{ adoptable: Map<string, Adoptable>, implTaskIds: string[] }>}
+ */
+async function readFeatureAdoptable(featureId) {
+  const children = await readChildren(featureId);
+  /** @type {Map<string, Adoptable>} */
+  const adoptable = new Map();
+  /** @type {string[]} */
+  const implTaskIds = [];
+
+  for (const child of children) {
+    const blocks = blocksOf(child);
+    if (isImplementationTask(child)) { implTaskIds.push(child.id); }
+    for (const label of child.labels ?? []) {
+      if (!['lifecycle:feature-pr', 'lifecycle:post-merge', 'lifecycle:housekeeping'].includes(label)) { continue; }
+      if (!adoptable.has(label)) { adoptable.set(label, { id: child.id, blocks }); }
+    }
+  }
+
+  return { adoptable, implTaskIds };
 }
 
 /**
@@ -245,11 +342,6 @@ async function wireBlocks(beadId, dependsOnId, blocks) {
 }
 
 // ─── Stage chores: the pour path ──────────────────────────────────────────────
-
-// Reserved `dependsOn` target: the PR gate bead. The gate is not a stage — it is
-// created after them, so a stage that waits on it is wired in a second pass, and
-// the formula cannot declare the edge because the gate does not exist yet.
-const GATE_ROLE = 'featurePrReview';
 
 /**
  * The most useful line out of a failed `run`: `bd`'s stderr, else the error's own
@@ -426,9 +518,8 @@ async function deleteMoleculeRoot(rootId) {
  * Pour the formula, reparent every step onto the parent bead, and delete the
  * molecule root. One pour plus one `bd update` per step, never one create per stage.
  *
- * The formula cannot express the PR gate: the gate bead is created after the
- * stages and declares its own execution class, so the caller wires the stages that
- * wait on it.
+ * The formula carries only the task's own stage chain; the feature-level gate and
+ * settlement chores are created separately against the feature bead.
  * @param {{ parentId: string, priority: string }} options
  * @returns {Promise<Map<string, StageBead>>} Keyed by stage id
  */
@@ -558,7 +649,6 @@ async function createStages({ parentId, priority, adoptable }) {
     stages.set(stage.id, { id: beadId, blocks });
 
     for (const depStageId of stage.dependsOn) {
-      if (depStageId === GATE_ROLE) { continue; }
       const dep = stages.get(depStageId);
       if (!dep) {
         console.error(`Stage '${stage.id}' depends on '${depStageId}', but it has not been created yet. Check dependsOn ordering in pipeline.json.`);
@@ -619,57 +709,89 @@ const stageToBeadId = new Map(
   [...stageBeads].map(([stageId, bead]) => [stageId, bead.id]),
 );
 
-// The gate waits on the last stage that does not itself wait on the gate, so the
-// chain stays acyclic once a stage can follow the gate.
-const chainStageIds = pipeline.stages
-  .filter((stage) => !stage.dependsOn.includes(GATE_ROLE))
-  .map((stage) => stage.id);
+/**
+ * Ensure the feature that owns this implementation task has exactly one HITL PR
+ * gate, one post-merge check, and one housekeeping chore. The gate waits on every
+ * implementation task under the feature; both settlement chores wait on the gate.
+ * Returns null for a task with no feature parent, so standalone tasks still expand.
+ * @param {{ taskId: string, priority: string }} options
+ * @returns {Promise<Record<string, string> | null>}
+ */
+async function ensureFeatureChores({ taskId, priority }) {
+  const task = await readBead(taskId);
+  const featureId = typeof task?.parent === 'string' ? task.parent : '';
+  if (!featureId) { return null; }
 
-const documentStageBeadId = stageToBeadId.get('document') ?? stageToBeadId.get(chainStageIds.at(-1) ?? '');
-if (!documentStageBeadId) {
-  console.error('Could not resolve the final stage bead needed for PR gate dependency.');
-  process.exit(1);
+  const feature = await readBead(featureId);
+  const featureType = feature?.issue_type ?? feature?.type;
+  if (featureType !== 'feature') { return null; }
+
+  const { adoptable, implTaskIds } = await readFeatureAdoptable(featureId);
+
+  const adoptedGate = adoptable.get('lifecycle:feature-pr');
+  const gate = pipeline.featureGate;
+  const prGateBeadId = adoptedGate
+    ? adoptedGate.id
+    : await run([
+        'bd', 'create', `[${featureId}] ${gate.title}`,
+        '--type', 'task',
+        '--description', gate.description,
+        // The gate is type `task`, so `--validate` enforces its `## Acceptance Criteria`
+        // section. Stage chores require no sections and deliberately omit the flag.
+        '--validate',
+        '--priority', priority,
+        '--labels', gate.labels.join(','),
+        '--parent', featureId,
+        // The gate declares its own execution class, so opt out of inheritance.
+        '--no-inherit-labels',
+        '--silent',
+      ]);
+
+  /** @type {Set<string>} */
+  const gateBlocks = adoptedGate ? adoptedGate.blocks : new Set();
+
+  /** @type {Record<string, string>} */
+  const featureMapping = { featurePrReview: prGateBeadId };
+
+  for (const stage of pipeline.featureStages) {
+    const role = stage.labels.find((label) => label.startsWith('lifecycle:')) ?? `lifecycle:${stage.id}`;
+    const adopted = adoptable.get(role);
+    const beadId = adopted
+      ? adopted.id
+      : await run([
+          'bd', 'create', `[${featureId}] ${stage.title}`,
+          '--type', 'chore',
+          '--description', stage.description,
+          '--priority', priority,
+          '--labels', stage.labels.join(','),
+          '--parent', featureId,
+          // Feature-level settlement chores must be AFK work even when the feature
+          // bead itself is human-owned, so they state their own labels.
+          '--no-inherit-labels',
+          '--silent',
+        ]);
+    /** @type {Set<string>} */
+    const blocks = adopted ? adopted.blocks : new Set();
+    for (const dep of stage.dependsOn) {
+      if (dep === 'featurePrReview') { await wireBlocks(beadId, prGateBeadId, blocks); }
+    }
+    featureMapping[stage.id] = beadId;
+  }
+
+  const gateWaitsOn = new Set(implTaskIds);
+  gateWaitsOn.add(taskId);
+  for (const implTaskId of gateWaitsOn) {
+    await wireBlocks(prGateBeadId, implTaskId, gateBlocks);
+  }
+
+  return featureMapping;
 }
 
-const adoptedGate = adoptable.get('lifecycle:feature-pr');
-
-const prGateBeadId = adoptedGate
-  ? adoptedGate.id
-  : await run([
-      'bd', 'create', `[${parentId}] PR Review and Merge`,
-      '--type', 'task',
-      '--description',
-        'Human review gate: review and merge the agent PR into the feature branch before closing this feature.\n\n## Acceptance Criteria\n\n- [ ] Agent PR reviewed and merged into the feature branch.',
-      // The gate is type `task`, so `--validate` enforces its `## Acceptance Criteria`
-      // section. Stage chores require no sections and deliberately omit the flag.
-      '--validate',
-      '--priority', priority,
-      '--labels', 'execution:hitl,lifecycle:feature-pr',
-      '--parent', parentId,
-      // The gate declares its own execution class (it is human-owned review work), so opt
-      // out of bd's create-time parent-label inheritance and its explicit :hitl is never
-      // joined by an inherited :afk. Stage chores deliberately keep inheriting the parent's
-      // :afk -- do not add this flag there.
-      '--no-inherit-labels',
-      '--silent',
-    ]);
-
-/** @type {Set<string>} */
-const gateBlocks = adoptedGate ? adoptedGate.blocks : new Set();
-await wireBlocks(prGateBeadId, documentStageBeadId, gateBlocks);
-
-// Second pass: the stages that wait on the gate finally get their dep, now that the
-// gate bead exists.
-for (const stage of pipeline.stages) {
-  if (!stage.dependsOn.includes(GATE_ROLE)) { continue; }
-  const bead = stageBeads.get(stage.id);
-  if (!bead) { continue; }
-  await wireBlocks(bead.id, prGateBeadId, bead.blocks);
-}
+const featureMapping = await ensureFeatureChores({ taskId: parentId, priority });
 
 /** @type {Record<string, string>} */
 const result = {
   ...Object.fromEntries(stageToBeadId),
-  featurePrReview: prGateBeadId,
+  ...(featureMapping ?? {}),
 };
 process.stdout.write(JSON.stringify(result, null, 2) + '\n');

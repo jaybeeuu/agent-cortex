@@ -9,12 +9,17 @@ verdict means.
 
 ## Who closes the parent
 
-A parent bead holds stage chores as children: `code` → `verify` → `review` → `document`, then the
-HITL gate (`lifecycle:feature-pr`), then `post-merge` and `housekeeping`.
+There are two settled-parent shapes. An **implementation task** holds its stage chores as children:
+`code` → `verify` → the review lenses → `document` → `integrate`, and it closes when every stage
+chore is closed and the closed `integrate` chore carries `stage:integrate`. A **feature** holds its
+implementation tasks, planning bead, and the three feature-level chores as children: the HITL gate
+(`lifecycle:feature-pr`), the feature `post-merge` check (`lifecycle:post-merge`), and the feature
+`housekeeping` chore (`lifecycle:housekeeping`). It closes when every child is closed and the closed
+gate or feature post-merge chore records the merge.
 
-The stage that finishes the code cannot close the parent. At `document`, the gate and both later
-chores are still open, so `bd close <parent-id>` refuses with `N open child issue(s)`. The gate is
-the separate child it is because a human merges the PR.
+The stage that finishes the code cannot close the task. At `document`, the `integrate` chore is
+still open, so `bd close <parent-id>` refuses with `N open child issue(s)`. The gate is a child of
+the feature because a human merges the feature PR.
 
 The orchestrator (`ralph`) must not close it either. Ralph routes: it claims, dispatches and reads
 reports. A close asserts that the work is finished and merged, which is a decision about completion,
@@ -37,9 +42,10 @@ labels:
 
 | Label | Set by | What the closed child records |
 | --- | --- | --- |
-| `lifecycle:feature-pr` | `create-task`, closed by a human | a human merged the feature PR |
-| `lifecycle:post-merge` | the `post-merge` stage in `pipeline.json` | the merge commit's CI run passed |
-| `stage:post-merge` | the stage tag `trail-entry.mjs` uses | the same chore in a chain built by hand |
+| `lifecycle:feature-pr` | `create-chores`, closed by a human | a human merged the feature PR |
+| `lifecycle:post-merge` | the feature `post-merge` stage in `pipeline.json` | the merge commit's CI run passed |
+| `stage:post-merge` | the stage tag `trail-entry.mjs` uses | the same feature chore in a chain built by hand |
+| `stage:integrate` | the `integrate` stage on task children | the task branch was rebased onto and merged into the feature branch |
 
 Only a **closed** child contributes evidence. An open gate records an unmerged PR, so it counts for
 nothing, and a label on a parent counts for nothing: the script reads children only.

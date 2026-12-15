@@ -43,6 +43,7 @@ const execFileAsync = promisify(execFile);
  * @property {string[]} labels
  * @property {number} priority
  * @property {string} description
+ * @property {string | null} [parent]
  */
 
 /** A dependency the fake `bd` holds.
@@ -375,7 +376,10 @@ describe("post-merge stage wiring", () => {
     await git(cwd, ["remote", "add", "origin", "https://gitlab.com/example/consumer.git"]);
 
     const { bin, state } = await makeFakeBd(workspace, {
-      beads: [{ id: "parent-1", title: "Feature", labels: ["execution:afk"] }],
+      beads: [
+        { id: "feature-1", title: "Feature", labels: ["execution:hitl"], type: "feature" },
+        { id: "parent-1", title: "Task", labels: ["execution:afk"], parent: "feature-1", type: "task" },
+      ],
     });
 
     /** @type {() => Promise<FakeBdState>} */
@@ -404,11 +408,12 @@ describe("post-merge stage wiring", () => {
     return { mapping: JSON.parse(first.stdout), expanded, rerun: await readState() };
   }
 
-  it("emits post-merge blocked by the PR gate bead in a repository that is not agent-cortex", async () => {
+  it("emits the feature-level post-merge chore blocked by the feature PR gate in a repository that is not agent-cortex", async () => {
     const { mapping, expanded, rerun } = await expandTwice();
 
     const postMerge = expanded.beads.find((bead) => bead.id === mapping["post-merge"]);
     assert.ok(postMerge, "the expansion created no post-merge chore");
+    assert.equal(postMerge.parent, "feature-1");
     assert.deepEqual(
       [...postMerge.labels].sort(),
       ["execution:afk", "lifecycle:post-merge", "stage:post-merge"],
@@ -418,6 +423,13 @@ describe("post-merge stage wiring", () => {
         .filter((dep) => dep.issue_id === mapping["post-merge"])
         .map((dep) => [dep.depends_on_id, dep.type]),
       [[mapping.featurePrReview, "blocks"]],
+    );
+    assert.deepEqual(
+      expanded.deps
+        .filter((dep) => dep.issue_id === mapping.featurePrReview)
+        .map((dep) => dep.depends_on_id),
+      ["parent-1"],
+      "the feature gate waits on every implementation task under the feature",
     );
 
     assert.deepEqual(rerun.depAdds, expanded.depAdds, "a second run wired no dependency");

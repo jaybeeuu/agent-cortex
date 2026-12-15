@@ -1,6 +1,6 @@
 ---
 name: create-task
-description: Create a task or feature bead, classify each child as AFK or HITL, and expand AFK beads into pipeline stage chores plus a HITL PR gate. Use when starting tracked work with implementation and review gates — "create a task for this", "track this end-to-end", or "get this into the ralph pipeline".
+description: Create a task or feature bead, classify each child as AFK or HITL, and expand AFK implementation tasks into pipeline stage chores ending at integration, with one feature-level HITL PR gate. Use when starting tracked work with implementation and review gates — "create a task for this", "track this end-to-end", or "get this into the ralph pipeline".
 ---
 
 # Create Task
@@ -86,7 +86,7 @@ Turn a piece of work into a tracked bead, classify it for autonomous (AFK) or hu
 
    The planning bead is cold-start ready — what and why, decisions already made, open questions and risks, references — and needs `## Acceptance Criteria`, which `--validate` requires for type `task` (template in `REFERENCE.md` → Hierarchy). A deliverable that genuinely needs a human — visual sign-off, credentials, hardware — is created `-l execution:hitl` and stops there.
 
-7. **Expand into pipeline stage chores.** Run the `create-chores` script, which reads this skill's `pipeline.json` and creates the stage chores plus the PR gate bead — adopting any the parent already has, so a re-run converges on the existing tree instead of duplicating it:
+7. **Expand into pipeline stage chores.** Run the `create-chores` script, which reads this skill's `pipeline.json` and creates the task's stage chain ending at `integrate` — adopting any the parent task already has, so a re-run converges on the existing tree instead of duplicating it. When the task is a child of a feature (its parent is a `feature` bead), the same run also creates, idempotently under the **feature** bead, one `lifecycle:feature-pr` HITL gate blocked until every implementation task under that feature is closed, plus one feature-level post-merge check and one feature-level housekeeping chore blocked on the gate:
 
    ```bash
    # Run from the TARGET project's directory — bd resolves its beads DB from cwd;
@@ -99,9 +99,9 @@ Turn a piece of work into a tracked bead, classify it for autonomous (AFK) or hu
 
    The script is idempotent: it adopts an existing child by its `stage:<id>` or `lifecycle:feature-pr` label, creates only what is missing, and skips deps that are already wired. If an expansion fails partway, re-run this command — it completes the partial chain and prints the full mapping.
 
-   On the feature path, run it **once per AFK impl child**, with `--parent <impl-task-id>` — never the feature ID: stage chores inherit their parent's labels, the script checks only that it was handed a parent ID (`REFERENCE.md` → PR gate bead), so an `execution:hitl` feature parent yields a chore tree no executor routes. A deliverable created `execution:hitl` in step 6 is not expanded.
+   On the feature path, run it **once per AFK impl child**, with `--parent <impl-task-id>` — never the feature ID: task stage chores inherit their parent's labels, and the script creates feature-level chores under the feature only when the task's parent is a `feature` bead. An `execution:hitl` feature parent yields a chore tree no executor routes. A deliverable created `execution:hitl` in step 6 is not expanded. Expanding the first task under a feature creates the three feature-level chores; expanding a later task adopts them and adds the new task to the gate's blocking set.
 
-8. **Report.** Return the bead ID (or, on the feature path, the feature ID plus every planning and impl child ID), the classification of each expanded bead (`AFK`), and the created stage chore IDs from the script output (including `featurePrReview`) — one mapping per expanded impl child on the feature path.
+8. **Report.** Return the bead ID (or, on the feature path, the feature ID plus every planning and impl child ID), the classification of each expanded bead (`AFK`), and the created stage chore IDs from the script output. On the feature path the mapping includes `featurePrReview`, `post-merge`, and `housekeeping` for the feature-level chores, reported once for the feature.
 
 ### Expanding an existing bead
 
@@ -133,7 +133,7 @@ Steps 2–6 create beads; step 7 expands one. A bead that already exists but has
 ## Philosophy / rationale
 
 - **The script owns the expansion contract.** Pipeline stages, titles, labels, dependency chains, and the PR gate are deterministic — a one-shot script keeps every chore identical to the contract and reproducible across runs.
-- **The PR gate is a hard human checkpoint.** Every AFK task ends with a `featurePrReview` task that blocks the final document stage, so automated work never merges without a human reviewing the branch.
+- **The PR gate is a hard human checkpoint.** A feature owns one `featurePrReview` gate blocked until every implementation task under it is closed, so automated work never merges the feature without a human reviewing the single feature branch.
 - **Each bead states its own execution class.** Containers are human-owned; the work inside them is AFK unless a deliverable genuinely needs a person. Nothing aggregates upward, so a label always answers "who does this?" for that bead.
 
 ## See Also
@@ -143,13 +143,13 @@ Steps 2–6 create beads; step 7 expands one. A bead that already exists but has
 
 ## Examples
 
-Input: title `Add export API to invoices`, description `…`, priority `2`, parent `feature-456`. Output: the bead ID plus the script's JSON mapping stage IDs → chore bead IDs, with `featurePrReview` as the HITL PR gate:
+Input: title `Add export API to invoices`, description `…`, priority `2`, parent `feature-456` (a `feature` bead). Output: the bead ID plus the script's JSON mapping — the task's stage chores ending at `integrate`, plus the feature-level `featurePrReview`, `post-merge`, and `housekeeping` chores:
 
 ```json
-{"code": "abc123", "verify": "def456", "review": "ghi789", "document": "jkl012", "post-merge": "mno345", "housekeeping": "pqr678", "featurePrReview": "bd-stu901"}
+{"code": "abc123", "verify": "def456", "review-behaviour": "ghi789", "document": "jkl012", "integrate": "mno345", "featurePrReview": "bd-stu901", "post-merge": "pqr678", "housekeeping": "vwx234"}
 ```
 
-Feature path input: "several endpoints, a UI, and a migration". Output: `feature-456` (`execution:hitl`), `plan-457` ("Plan: …", `execution:hitl`, owned by the feature, blocking every child), and one `execution:afk` impl child per deliverable, each expanded into its own stage chores plus PR gate.
+A standalone task with no feature parent maps only its own stage chores. Feature path input: "several endpoints, a UI, and a migration". Output: `feature-456` (`execution:hitl`), `plan-457` ("Plan: …", `execution:hitl`, owned by the feature, blocking every child), one `execution:afk` impl child per deliverable each expanded into its own stage chain, and one feature-level gate plus post-merge and housekeeping chores under the feature.
 
 The full bead-property contract (titles, labels, dependencies per chore and for the PR gate) is in `REFERENCE.md`.
 
@@ -161,6 +161,7 @@ The full bead-property contract (titles, labels, dependencies per chore and for 
 - [ ] HITL path: no pipeline chores created, caller told the classification. AFK path: script ran from the target project's cwd and its JSON contains every stage ID plus `featurePrReview`.
 - [ ] Feature path: the feature is `execution:hitl`, exactly one planning bead is owned by it and carries the cold-start contract, and every impl child is `execution:afk` and depends on the planning bead.
 - [ ] Chore titles/labels/dependencies match the contract (`[<parent-id>] <stage title>`, `stage:<id>`, `parent-child` to parent, `blocks` per `dependsOn`), verified against `REFERENCE.md`.
-- [ ] PR gate task exists and blocks the final document stage chore, carrying **exactly one** `execution` label — `execution:hitl` (never an inherited `execution:afk` alongside it) — plus `lifecycle:feature-pr`.
+- [ ] Task chain ends at `stage:integrate`; no per-task `lifecycle:feature-pr`, post-merge, or housekeeping chore exists.
+- [ ] Feature-level gate exists once under the feature bead, blocked by every implementation task under the feature, carrying **exactly one** `execution` label — `execution:hitl` — plus `lifecycle:feature-pr`; one feature-level post-merge and one feature-level housekeeping chore wait on that gate.
 - [ ] Report returned the bead ID, classification, and all child bead IDs.
 - [ ] Expansion-only run (existing bead): the create steps skipped, `create-chores.mjs` expanded that bead, and the tree still holds exactly one parent.

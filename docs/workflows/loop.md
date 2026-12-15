@@ -40,7 +40,7 @@ task.
                      |
                      v
  plan agent    [Plan the work]             PRD, feature bead, plan bead,
-                     |                     impl tasks, 11 chores per task
+                     |                     impl tasks, 9 stage chores per task
                      v
  ralph         [Dispatch the task]         dispatch note, worktree
                      |
@@ -95,7 +95,7 @@ ranking, so the next pass starts from what the last pass learned.
                      |                            ^
                      v                            |
  plan agent    [Plan the work]             PRD, feature bead, plan bead,
-                     |                     impl tasks, 11 chores per task
+                     |                     impl tasks, 9 stage chores per task
                      v
  ralph         [Dispatch the task]         dispatch note, worktree
                      |
@@ -127,22 +127,20 @@ never summarises and never calls a model; what its findings become is the human'
 
 ## Fine map
 
-One implementation task: the eleven chores `create-chores.mjs` builds from
+One implementation task: the nine stage chores `create-chores.mjs` builds from
 `skills/planning/create-task/pipeline.json`, and the remediation chain a failed stage builds for
-itself.
+itself. The feature-level gate and settlement chores run once per feature, not once per task.
 
 ```
  stages: code, verify, review-behaviour, review-quality, review-tests,
-         review-security, review-coordinator, document, post-merge,
-         housekeeping
- gate:   featurePrReview (human)
- [Code]      writes: commits on feature/<id>
+         review-security, review-coordinator, document, integrate
+ gate:   featurePrReview (human, one per feature)
+ [Code]      writes: commits on task/<id>
     |
     v
  [Verify]    writes: test and lint evidence, trail note
     |
-    !  the shipped routing still names one stage:review chore
-    |
+    v
     +--> [Review behaviour]  writes: defect:<class> label on a reject
     +--> [Review quality]    each lens closes with its own verdict
     +--> [Review tests]      "nothing to review" is a valid close
@@ -152,15 +150,18 @@ itself.
  [Review coordinator]  writes: consolidated verdict, one report
     |                  raises no class, may not overrule a lens
     v
- [Document]  writes: PR body and doc updates, PR proven current
+ [Document]  writes: doc updates on task/<id>
     |
     v
- [Merge and close the gate] (human)  writes: merged commit, closed gate
+ [Integrate]  writes: merged feature/<id> commit, closed task
     |
-    !  the shipped routing still names stage:review after this box
+    v
+ [Merge and close the gate] (human)  writes: merged feature PR, closed gate
+    |
+    !  feature-level settlement runs once per feature after the human closes the gate
     |
     +--> [Post-merge check]  writes: verdict note, escalation bead
-    +--> [Housekeeping]      writes: pruned worktree, closed parent
+    +--> [Housekeeping]      writes: pruned worktrees, closed feature
 ```
 
 ```
@@ -176,9 +177,8 @@ itself.
      fresh stage blocked on it
 ```
 
-The `!` hand-offs are the drift tracked in `agnt-ctx-21hy.6`: `pipeline.json` defines four lens chores
-and a coordinator, while `run-pipeline-stage/SKILL.md` and `ralph/SKILL.md` still route on the single
-label `stage:review`. The fine map draws what runs, not what the prose says.
+The feature-level gate and settlement boxes sit outside the per-task stage index: they belong to the
+feature bead, not to one implementation task.
 
 ## Where a target drawing comes from
 

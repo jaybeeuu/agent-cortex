@@ -277,6 +277,7 @@ const FAKE_BD_SCRIPT = [
  * @property {string} title
  * @property {string[]} labels
  * @property {string | null} [parent]  Parent bead ID; omit for the parent itself
+ * @property {string} [type]           Bead type (`task`, `feature`, `chore`, …); defaults to the bead row's own
  * @property {string[]} [dependsOn]    Bead IDs this bead blocks on
  * @property {string} [status]         Stored status; `open` when omitted
  * @property {number} [priority]       Priority; `2` when omitted

@@ -124,8 +124,9 @@ describe("openFeaturePr", () => {
     assert.equal(report.gate, "gate-1");
 
     assert.deepEqual(git.calls, [["-C", "/repo", "push", "-u", "origin", "feature/feature-1"]]);
-    const create = gh.calls.find((call) => call[0] === "pr" && call[1] === "create");
-    assert.ok(create, "gh pr create was called");
+    const creates = gh.calls.filter((call) => call[0] === "pr" && call[1] === "create");
+    assert.equal(creates.length, 1, "gh pr create was called exactly once");
+    const [create] = creates;
     assert.equal(create[create.indexOf("--base") + 1], "trunk");
     assert.equal(create[create.indexOf("--head") + 1], "feature/feature-1");
     assert.equal(
@@ -135,7 +136,7 @@ describe("openFeaturePr", () => {
     );
     assert.deepEqual(bd.notes, [
       ["note", "gate-1", "PR: https://example.test/feature/feature-1/pull/42"],
-    ]);
+    ], "the gate note records the created PR's URL");
   });
 
   it("reuses an existing feature PR instead of opening a second one", async () => {

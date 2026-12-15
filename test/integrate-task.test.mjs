@@ -123,7 +123,7 @@ describe("integrate-task", () => {
     assert.equal(status.stdout.trim(), "", "the aborted rebase leaves a clean task worktree");
   });
 
-  it("fails when the feature or task worktree is missing", async () => {
+  it("fails when the task worktree is missing", async () => {
     const main = await tempRoot.createWorkspace();
     await gitOk(main, ["init", "-b", "main"]);
 
@@ -135,5 +135,19 @@ describe("integrate-task", () => {
 
     assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /no worktree holds task\/missing-task/);
+  });
+
+  it("fails when the feature worktree is missing but the task worktree exists", async () => {
+    const { main, featureWorktree } = await createWorktrees("task-3");
+    await gitOk(main, ["worktree", "remove", featureWorktree]);
+
+    const result = await runIntegrate(main, [
+      "--repo", main,
+      "--task", "task-3",
+      "--feature", "feature-1",
+    ]);
+
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /no worktree holds feature\/feature-1/);
   });
 });

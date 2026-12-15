@@ -185,9 +185,9 @@ describe("create-chores for a standalone task", () => {
     });
   });
 
-  it("chains document into integrate and gives the stages the parent's execution label", async () => {
+  it("chains document into integrate and gives every stage the parent's execution label and requested priority", async () => {
     await withFakeBd([standaloneTask()], async ({ run, readState }) => {
-      const { exitCode, stdout, stderr } = await run();
+      const { exitCode, stdout, stderr } = await run(["--parent", "task-1", "--priority", "0"]);
       assert.equal(exitCode, 0, stderr);
       const mapping = JSON.parse(stdout);
       const state = await readState();
@@ -195,8 +195,12 @@ describe("create-chores for a standalone task", () => {
       assert.deepEqual(blocksOf(state, mapping.integrate), [mapping.document]);
       assert.deepEqual(blocksOf(state, mapping.document), [mapping["review-coordinator"]]);
 
-      const integrate = beadById(state.beads, mapping.integrate);
-      assert.deepEqual([...integrate.labels].sort(), ["execution:afk", "stage:integrate"]);
+      for (const role of NINE_TASK_STAGES) {
+        const stageId = role.slice("stage:".length);
+        const stage = beadById(state.beads, mapping[stageId]);
+        assert.deepEqual([...stage.labels].sort(), ["execution:afk", role], `${stageId} carries the inherited execution label`);
+        assert.equal(stage.priority, 0, `${stageId} takes the requested priority`);
+      }
     });
   });
 
@@ -337,7 +341,7 @@ describe("create-chores for a feature child task", () => {
 describe("create-chores through the shipped formula", () => {
   it("pours the task stage chain once and creates the feature-level chores under the feature", async () => {
     await withFakeBd(featureWithTasks(), async ({ run, readState }) => {
-      const { exitCode, stdout, stderr } = await run(["--parent", "task-1"]);
+      const { exitCode, stdout, stderr } = await run(["--parent", "task-1", "--priority", "0"]);
       assert.equal(exitCode, 0, stderr);
       const mapping = JSON.parse(stdout);
       const state = await readState();
@@ -347,9 +351,22 @@ describe("create-chores through the shipped formula", () => {
       const taskChildren = state.beads.filter((bead) => bead.parent === "task-1");
       assert.equal(taskChildren.length, 9);
 
+      for (const role of NINE_TASK_STAGES) {
+        const stageId = role.slice("stage:".length);
+        const stage = beadById(state.beads, mapping[stageId]);
+        assert.equal(stage.parent, "task-1", `${stageId} is a child of the task`);
+        assert.deepEqual([...stage.labels].sort(), ["execution:afk", role], `${stageId} carries the inherited execution label`);
+        assert.equal(stage.priority, 0, `${stageId} takes the requested priority`);
+      }
+
       const gate = beadById(state.beads, mapping.featurePrReview);
       assert.equal(gate.parent, "feature-1");
       assert.deepEqual(blocksOf(state, gate.id), ["task-1", "task-2"]);
+
+      const postMerge = beadById(state.beads, mapping["post-merge"]);
+      assert.equal(postMerge.parent, "feature-1");
+      const housekeeping = beadById(state.beads, mapping.housekeeping);
+      assert.equal(housekeeping.parent, "feature-1");
 
       const second = await run(["--parent", "task-1"]);
       assert.equal(second.exitCode, 0, second.stderr);

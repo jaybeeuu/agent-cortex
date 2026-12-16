@@ -47,4 +47,4 @@ Stopping means simply **stop**: there is no poll timer to kill and no wait to ca
 
 ## Background idle watch (Claude Code)
 
-The background watch monitors the bead queue and nudges the session when work needs attention. On Claude Code, this uses Claude Code's built-in `ScheduleWakeup` tool. The check the watch runs is {{PATH:skills/workflow/ralph/scripts/idle-check.mjs}}.
+The background watch monitors the bead queue and nudges the session when work needs attention. On Claude Code, Claude Code's built-in `ScheduleWakeup` resumes the session, and the check run on each wake is {{PATH:skills/workflow/ralph/scripts/idle-check.mjs}}.

@@ -85,12 +85,12 @@ Nothing to kill: stopping means simply **stop calling `wait_for_agents`**. There
 
 ## Background idle watch (PI)
 
-The background watch monitors the bead queue and nudges the session when work needs attention. On PI, this uses the `idle_watch` tool from this package's own `idle-watch` extension (`extensions/idle-watch`).
+The background watch monitors the bead queue and nudges the session when work needs attention. On PI, this uses the `idle_watch` tool from this package's own `idle-watch` extension.
 
 ### Arming the watch
 
 Call `idle_watch` with:
-- `command`: The check script to run on each tick. Default: `skills/workflow/ralph/scripts/idle-check.mjs` (resolved relative to the package root, or use `AGENT_CORTEX_IDLE_WATCH_CHECK` env var).
+- `command`: The check script to run on each tick. Default: {{PATH:skills/workflow/ralph/scripts/idle-check.mjs}} (or set `AGENT_CORTEX_IDLE_WATCH_CHECK` env var).
 - `interval`: Milliseconds between ticks. Default: 300000 (5 minutes).
 - `stall`: Milliseconds of silence before the watch considers a bead stalled. Default: 900000 (15 minutes).
 

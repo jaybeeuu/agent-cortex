@@ -165,7 +165,7 @@ Do not invoke `classify-bead` from this loop — classification was applied at p
 ## Verification checklist
 
 - [ ] Init ran once with observable results: `bd ready -l execution:afk` was parsed, agent work is in flight — a stage chore claimed, or a decomposition or expansion worker dispatched for a bead that needed one — and `inflight.mjs` names every one of them.
-- [ ] Every stage runner was spawned with {{CAPABILITY:task}} from the parent's feature worktree, with the `---REPORT---` instruction in its prompt.
+- [ ] Every stage runner was spawned with {{CAPABILITY:task}} in the worktree the dispatch belongs to — the task worktree (`.agent-cortex/worktrees/<task-id>`, branch `task/<task-id>`) for a task stage chore and the main checkout for feature-level post-merge or housekeeping — with the `---REPORT---` instruction in its prompt.
 - [ ] Every dispatch came from `bd ready -l execution:afk` — no narrower chore-only filter was used to decide that a bead was not work.
 - [ ] A childless `execution:afk` feature was decomposed exactly once into a planning bead plus `execution:afk` children depending on it, and was not re-decomposed on later idle passes.
 - [ ] In-flight count never exceeded 5, and the read-only cap backstop ran before every `stage:*` dispatch.

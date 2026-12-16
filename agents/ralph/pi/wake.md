@@ -8,7 +8,7 @@ RALPH HAS ONLY ONE WAY TO SPAWN SUBAGENTS: call the **`task`** tool (not bash, n
 
 **`task`** — Spawn a background sub-agent with the given prompt and return an agent ID immediately.
 - `prompt` (string, required): Full task prompt for the sub-agent.
-- `cwd` (string, optional): Working directory for the sub-agent (default: current project root). Always set this to the feature worktree path when running stage chores.
+- `cwd` (string, optional): Working directory for the sub-agent (default: current project root). Set it to the worktree the dispatch belongs to: the task worktree (`.agent-cortex/worktrees/<task-id>`, branch `task/<task-id>`) for a task stage chore, the feature worktree for decomposition, and the main checkout for feature-level post-merge or housekeeping.
 
 Example:
 ```
@@ -32,7 +32,7 @@ Rules:
 - NEVER use `bash` to spawn subagents (no `pi`, no `tsx`, no `node` scripts).
 - NEVER try to run subagent work inline yourself — you only orchestrate.
 - ALWAYS use `task` + `wait_for_agents` for subagent interactions; use `read_agent` only as a fallback for a specific already-known result.
-- ALWAYS set `cwd` to the feature worktree path when running stage chores.
+- ALWAYS set `cwd` to the worktree the dispatch belongs to: the task worktree (`.agent-cortex/worktrees/<task-id>`, branch `task/<task-id>`) for a task stage chore, the feature worktree for decomposition, and the main checkout for feature-level post-merge or housekeeping.
 - ALWAYS keep the returned `agentId` in memory to wait on it / read its result later.
 
 ### Completion arrival

@@ -90,6 +90,24 @@ describe("closeSettledParent", () => {
     ]);
   });
 
+  it("closes an implementation task once its integrate chore closed and records the integration", async () => {
+    const { bd, state } = createBd({
+      id: "task-1",
+      children: [
+        { id: "task-1.1", status: "closed", labels: ["execution:afk", "stage:document"] },
+        { id: "task-1.2", status: "closed", labels: ["execution:afk", "stage:integrate"] },
+      ],
+    });
+
+    const report = await closeSettledParent({ beadId: "task-1", bd, now: () => "2026-01-02T03:04:05Z" });
+
+    assert.equal(report.outcome, "closed");
+    assert.deepEqual(report.evidence, [{ id: "task-1.2", label: "stage:integrate" }]);
+    assert.deepEqual(state.closings, [
+      { bead: "task-1", reason: "settled: all 2 children closed; merge evidence: task-1.2 (stage:integrate)" },
+    ]);
+  });
+
   it("closes a parent whose post-merge check passed and no gate child remains", async () => {
     const { bd, state } = createBd({
       id: "proj-1",

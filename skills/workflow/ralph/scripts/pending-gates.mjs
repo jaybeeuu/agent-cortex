@@ -3,11 +3,11 @@
 //
 // Ralph schedules new parent features only when nothing is pending human action.
 // The distinction that matters is *unblocked*, not *open*: `create-chores`
-// pre-creates a `lifecycle:feature-pr` gate for every planned feature, blocked
-// behind that feature's own document chore. Such a gate is parked — the feature
-// has not reached its PR stage — and must never stop dispatch. Only once the
-// document chore closes does the gate unblock, and that is the state in which a
-// feature genuinely awaits a human merge.
+// pre-creates one `lifecycle:feature-pr` gate under each feature, blocked until
+// every implementation task under that feature is closed. Such a gate is parked —
+// tasks are still running — and must never stop dispatch. Only once every
+// implementation task closes does the gate unblock, and that is the state in which
+// ralph opens the single feature PR and a human then merges it.
 //
 // Zero dependencies: run with `node pending-gates.mjs`.
 
@@ -88,8 +88,8 @@ async function defaultExec(args) {
 export async function fetchGateState({ exec = defaultExec } = {}) {
   const gateFilter = ['-l', FEATURE_GATE_LABEL, '--label-any', HITL_GATE_LABELS.join(',')];
 
-  // `bd ready` is blocker-aware: it returns only gates whose document chore has
-  // closed, i.e. the ones genuinely awaiting a human merge.
+  // `bd ready` is blocker-aware: it returns only gates whose implementation tasks
+  // have all closed, i.e. the ones ready for the feature PR and human merge.
   const readyGates = JSON.parse(await exec(['ready', '--json', ...gateFilter]));
   const openGates = JSON.parse(await exec(['list', '--json', '--limit', '0', ...gateFilter]));
   const epicsAwaitingMerge = JSON.parse(await exec(['list', '--json', '--limit', '0', '-l', EPIC_GATE_LABEL]));

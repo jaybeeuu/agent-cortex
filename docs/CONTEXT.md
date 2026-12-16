@@ -126,8 +126,8 @@ hands. See phase, loop.
 
 One box on the loop's fine map: a unit of pipeline work, defined once in
 `skills/planning/create-task/pipeline.json` and carried on its chore bead as the label `stage:<id>`
-— `code`, `verify`, the four `review-*` lenses, `review-coordinator`, `document`, `post-merge`,
-`housekeeping`.
+— the task stages `code`, `verify`, the four `review-*` lenses, `review-coordinator`, `document`,
+`integrate`, and the feature-level `post-merge` and `housekeeping`.
 
 The label is the routing key: `create-chores` builds the tree from it and `run-pipeline-stage` reads
 it to choose a playbook. A stage therefore exists before a worker is dispatched to it, and the set

@@ -76,6 +76,8 @@ const pipeline = JSON.parse(await readFile(PIPELINE, "utf8"));
 const stageIds = pipeline.stages.map((/** @type {{ id: string }} */ stage) => stage.id);
 /** @type {string[]} */
 const stageTitles = pipeline.stages.map((/** @type {{ title: string }} */ stage) => stage.title);
+/** Feature-level stage titles may be drawn beside the task fine map. @type {string[]} */
+const featureStageTitles = pipeline.featureStages.map((/** @type {{ title: string }} */ stage) => stage.title);
 /** The fenced blocks that carry a stage index, one per fine map. */
 const fineBlocks = fencedBlocks(drawing).filter((block) => stageIndex(block).length > 0);
 
@@ -97,7 +99,7 @@ describe("the loop drawing's fine map", () => {
 
     it(`fine map ${index + 1} draws no box the pipeline does not have`, () => {
       const labels = boxLabels(block);
-      const known = [...stageTitles, ...NON_STAGE_BOXES];
+      const known = [...stageTitles, ...featureStageTitles, ...NON_STAGE_BOXES];
       const unknown = labels.filter((label) => !known.includes(label));
       assert.deepEqual(unknown, [], `boxes that name no stage or allowed box: ${unknown.join(", ")}`);
     });

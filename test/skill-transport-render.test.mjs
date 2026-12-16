@@ -32,14 +32,14 @@ function runCli(args) {
   });
 }
 
-/** Where each harness materialises the planner ↔ ralph skills: pi keeps the
+/** Where each harness materialises the implementer's skills: pi keeps the
  * grouped source layout, claude flattens one directory per skill.
- * @typedef {{ ralphReference: string[], ralphSkill: string[], planSkill: string[] }} SkillLayout */
+ * @typedef {{ ralphReference: string[], ralphSkill: string[] }} SkillLayout */
 
 /** @type {Record<"pi" | "claude", SkillLayout>} */
 const LAYOUT = {
-  pi: { ralphReference: ["skills", "workflow", "ralph", "REFERENCE.md"], ralphSkill: ["skills", "workflow", "ralph", "SKILL.md"], planSkill: ["skills", "workflow", "plan", "SKILL.md"] },
-  claude: { ralphReference: ["skills", "ralph", "REFERENCE.md"], ralphSkill: ["skills", "ralph", "SKILL.md"], planSkill: ["skills", "plan", "SKILL.md"] },
+  pi: { ralphReference: ["skills", "workflow", "ralph", "REFERENCE.md"], ralphSkill: ["skills", "workflow", "ralph", "SKILL.md"] },
+  claude: { ralphReference: ["skills", "ralph", "REFERENCE.md"], ralphSkill: ["skills", "ralph", "SKILL.md"] },
 };
 
 /** Stage both installs once and read their rendered peer-messaging skills.
@@ -115,18 +115,16 @@ describe("peer-messaging transport renders per harness", () => {
     assert.doesNotMatch(claudeTransport, /peer_send|peer_list|peer_get|peer_await/, "the claude transport names no pi-peer tool");
   });
 
-  it("names the harness's own tools in the skills that send and report", async () => {
+  it("names the harness's own tools in the implementer skill that reports", async () => {
     const { pi, claude } = await stageBoth();
 
-    for (const skill of ["ralphSkill", "planSkill"]) {
-      assert.match(pi[skill], /\bpeer_send\b/, `pi ${skill} names peer_send`);
-      assert.match(pi[skill], /\bpeer_list\b/, `pi ${skill} names peer_list`);
-      assert.doesNotMatch(pi[skill], /SendMessage|ListAgents/, `pi ${skill} names no Claude Code tool`);
+    assert.match(pi.ralphSkill, /\bpeer_send\b/, "pi ralphSkill names peer_send");
+    assert.match(pi.ralphSkill, /\bpeer_list\b/, "pi ralphSkill names peer_list");
+    assert.doesNotMatch(pi.ralphSkill, /SendMessage|ListAgents/, "pi ralphSkill names no Claude Code tool");
 
-      assert.match(claude[skill], /\bSendMessage\b/, `claude ${skill} names SendMessage`);
-      assert.match(claude[skill], /\bListAgents\b/, `claude ${skill} names ListAgents`);
-      assert.doesNotMatch(claude[skill], /\bpeer_send\b|\bpeer_list\b/, `claude ${skill} names no pi-peer tool`);
-    }
+    assert.match(claude.ralphSkill, /\bSendMessage\b/, "claude ralphSkill names SendMessage");
+    assert.match(claude.ralphSkill, /\bListAgents\b/, "claude ralphSkill names ListAgents");
+    assert.doesNotMatch(claude.ralphSkill, /\bpeer_send\b|\bpeer_list\b/, "claude ralphSkill names no pi-peer tool");
   });
 
   it("keeps pi-peer's untokenised tools inside the harness-labelled runbook", async () => {

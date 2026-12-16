@@ -58,11 +58,12 @@ export interface PathSpec {
 /**
  * One harness's binding for a capability: its name there, and what the harness
  * actually exposes. A `tool` is model-callable and may appear in a tool list; a
- * `command` is invoked directly by the user or agent and may not.
+ * `command` is invoked directly by the user or agent and may not; an `agent` is
+ * a named collaborator that receives work and may not.
  */
 export interface CapabilityBinding {
   name: string;
-  type: "tool" | "command";
+  type: "tool" | "command" | "agent";
 }
 
 /** Shape of token-map.json (see the file at the package root). */
@@ -165,10 +166,10 @@ function prettifyId(id: string): string {
  * omitted, without a warning — an agent's set is one list for every harness, so a
  * harness-only row is the normal case. A name that is not a capability key passes
  * through untouched (it may be a native PI tool such as `fetch_content`). A
- * binding whose type is `command` is a hard error naming the canonical key — a
- * command is not model-callable, so resolving one into the list would enable a
- * tool pi never offers, and dropping it silently is the omission this map exists
- * to catch.
+ * binding whose type is not `tool` is a hard error naming the canonical key — a
+ * command or agent is not model-callable, so resolving one into the list would
+ * enable a tool pi never offers, and dropping it silently is the omission this
+ * map exists to catch.
  * Without the map, the built-in COPILOT_TO_PI fallback applies and unknown names
  * pass through.
  */
@@ -197,9 +198,10 @@ function translateTools(raw: unknown, tokenMap: TokenMap | null, agentId: string
         // Omitted silently: an agent's tool set is one list for both harnesses,
         // so a row this harness has no counterpart for is normal, not a defect.
         continue;
-      } else if (mapping[PI]!.type === "command") {
+      } else if (mapping[PI]!.type !== "tool") {
+        const kind = mapping[PI]!.type;
         throw new Error(
-          `capability "${t}" is a pi command (${mapping[PI]!.name}) and cannot appear in agent "${agentId}"'s tool list — a command is not model-callable`,
+          `capability "${t}" is a pi ${kind} (${mapping[PI]!.name}) and cannot appear in agent "${agentId}"'s tool list — a ${kind} is not model-callable`,
         );
       } else {
         out.add(mapping[PI]!.name);

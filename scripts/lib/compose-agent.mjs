@@ -45,8 +45,9 @@ import { join } from "node:path";
 /**
  * One harness's binding for a capability: its name there, and what the harness
  * actually exposes (`tool` — model-callable, legal in a tool list; `command` —
- * invoked directly by the user or agent, prose only).
- * @typedef {{ name: string, type: "tool" | "command" }} CapabilityBinding
+ * invoked directly by the user or agent, prose only; `agent` — a collaborator
+ * that receives work, prose only).
+ * @typedef {{ name: string, type: "tool" | "command" | "agent" }} CapabilityBinding
  */
 
 /**
@@ -59,6 +60,7 @@ import { join } from "node:path";
  * @property {Record<string, Record<string, CapabilityBinding | null>>} capabilities
  * @property {Record<string, Record<string, string | PathSpec>>} paths
  * @property {Record<string, Record<string, string>>} [layouts]
+ * @property {{ default: string, profiles: Record<string, { handoff: string }> }} [implementers]
  */
 
 /**
@@ -67,6 +69,7 @@ import { join } from "node:path";
  * @property {boolean} [dropNullTools]
  * @property {string} [pluginRoot]
  * @property {boolean} [resolveRelativePaths]
+ * @property {TokenMap} [tokenMap] Install-time bound map to use instead of re-reading token-map.json
  * @property {(message: string) => void} [warn]
  * @property {string} [context]
  */
@@ -221,7 +224,7 @@ export async function composeAgent(root, name, harness, options = {}) {
   const agentDir = join(root, "agents", name);
   const frontmatter = await parseFrontmatter(join(agentDir, harness, "frontmatter.json"), name, harness);
   const toolSet = await loadToolSet(root, name);
-  const tokenMap = await loadTokenMap(root);
+  const tokenMap = options.tokenMap ?? (await loadTokenMap(root));
 
   let body = await readFile(join(agentDir, "agent.md"), "utf-8");
 
@@ -441,11 +444,11 @@ function resolvePath(arg, harness, tokenMap, opts = {}) {
  * be a native tool, e.g. pi's fetch_content). Mirrors the runtime translation in
  * extensions/agent-modes/discover.ts.
  *
- * A capability whose binding is a `command` throws instead of resolving: a
- * command is not model-callable, so rendering `request_flush` into a tool list
- * would hand the harness a name it cannot call. Omitting it silently would hide
- * the defect the same way an absent tool hides it, so the error names the
- * canonical key the map is keyed by.
+ * A capability whose binding is not a `tool` throws instead of resolving: a
+ * command or an agent is not model-callable, so rendering `request_flush` or the
+ * implementer into a tool list would hand the harness a name it cannot call.
+ * Omitting it silently would hide the defect the same way an absent tool hides
+ * it, so the error names the canonical key the map is keyed by.
  *
  * @param {string[]} tools  Capability keys from an authored tools.json
  * @param {TokenMap} tokenMap Parsed token-map.json (from loadTokenMap)
@@ -468,9 +471,9 @@ export function translateToolList(tools, tokenMap, harness, { warn = noop } = {}
     }
     const binding = mapping[harness];
     if (binding == null) continue;
-    if (binding.type === "command") {
+    if (binding.type !== "tool") {
       throw new Error(
-        `capability "${tool}" is a ${harness} command (${binding.name}) and cannot appear in a tool list — a command is not model-callable`,
+        `capability "${tool}" is a ${harness} ${binding.type} (${binding.name}) and cannot appear in a tool list — a ${binding.type} is not model-callable`,
       );
     }
     out.push(binding.name);
@@ -515,13 +518,109 @@ export async function loadTokenMap(root) {
         typeof b !== "object" ||
         typeof b.name !== "string" ||
         b.name === "" ||
-        (b.type !== "tool" && b.type !== "command")
+        (b.type !== "tool" && b.type !== "command" && b.type !== "agent")
       ) {
         throw new Error(
-          `${path}: capability "${key}" has an invalid ${harness} binding — expected null or { name, type: "tool" | "command" }`,
+          `${path}: capability "${key}" has an invalid ${harness} binding — expected null or { name, type: "tool" | "command" | "agent" }`,
         );
       }
     }
   }
+  if (parsed.implementers !== undefined) {
+    const implementers = parsed.implementers;
+    if (
+      typeof implementers !== "object" ||
+      implementers === null ||
+      typeof implementers.default !== "string" ||
+      typeof implementers.profiles !== "object" ||
+      implementers.profiles === null ||
+      Array.isArray(implementers.profiles)
+    ) {
+      throw new Error(`${path}: "implementers" must carry a string default and a profiles object`);
+    }
+    for (const [name, profile] of Object.entries(implementers.profiles)) {
+      const p = /** @type {Record<string, unknown>} */ (profile);
+      if (typeof p !== "object" || p === null || typeof p.handoff !== "string" || p.handoff === "") {
+        throw new Error(`${path}: implementer profile "${name}" must be an object with a non-empty handoff string`);
+      }
+    }
+    if (!Object.hasOwn(implementers.profiles, implementers.default)) {
+      throw new Error(`${path}: implementers.default "${implementers.default}" is not a listed profile`);
+    }
+  }
   return /** @type {TokenMap} */ (/** @type {unknown} */ (parsed));
+}
+
+/**
+ * Bind the implementer capability to a named profile for one install.
+ *
+ * The default comes from token-map.json's `implementers.default`; an explicit
+ * profile must be listed in `implementers.profiles`, otherwise the install is
+ * refused. The returned copy carries the bound name on both harnesses, so every
+ * consumer resolves {{CAPABILITY:implementer}} to the same profile and the staged
+ * token-map.json records the binding.
+ *
+ * A fixture map with neither an implementer capability nor an implementers section
+ * is left untouched (and refuses an explicit profile, since no profile is listed).
+ *
+ * @param {TokenMap} tokenMap
+ * @param {string | undefined} requested
+ * @returns {{ tokenMap: TokenMap, implementer: string | undefined }}
+ */
+export function bindImplementer(tokenMap, requested) {
+  const section = tokenMap.implementers;
+  const capability = tokenMap.capabilities?.implementer;
+  if (section === undefined && capability === undefined) {
+    if (requested !== undefined) {
+      throw new Error(`unknown implementer profile "${requested}" — token-map.json defines no implementer profiles`);
+    }
+    return { tokenMap, implementer: undefined };
+  }
+  if (section === undefined) {
+    throw new Error(`token-map.json has no "implementers" section — cannot bind {{CAPABILITY:implementer}}`);
+  }
+  const profile = requested ?? section.default;
+  if (!Object.hasOwn(section.profiles, profile)) {
+    const known = Object.keys(section.profiles).sort().join(", ");
+    throw new Error(`unknown implementer profile "${profile}" — known profiles: ${known}`);
+  }
+  if (
+    typeof capability !== "object" ||
+    capability === null ||
+    capability.claude?.type !== "agent" ||
+    capability.pi?.type !== "agent"
+  ) {
+    throw new Error(`token-map.json capability "implementer" must be an agent on both harnesses`);
+  }
+  return {
+    tokenMap: {
+      ...tokenMap,
+      capabilities: {
+        ...tokenMap.capabilities,
+        implementer: {
+          claude: { ...capability.claude, name: profile },
+          pi: { ...capability.pi, name: profile },
+        },
+      },
+    },
+    implementer: profile,
+  };
+}
+
+/**
+ * Read the implementer profile a previous stage recorded in an install's
+ * token-map.json, so a refresh keeps the binding the user chose. A missing or
+ * unreadable record yields undefined and the installer falls back to the default.
+ * @param {string} output
+ * @returns {Promise<string | undefined>}
+ */
+export async function readStagedImplementer(output) {
+  try {
+    const parsed = JSON.parse(await readFile(join(output, "token-map.json"), "utf-8"));
+    const row = parsed?.capabilities?.implementer;
+    const name = row?.claude?.name ?? row?.pi?.name;
+    return typeof name === "string" && name !== "" ? name : undefined;
+  } catch {
+    return undefined;
+  }
 }

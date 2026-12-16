@@ -130,7 +130,15 @@ import { createRequire } from "node:module";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
-import { composeAgent, isAllTools, loadTokenMap, substituteTokens, translateToolList } from "../../scripts/lib/compose-agent.mjs";
+import {
+  bindImplementer,
+  composeAgent,
+  isAllTools,
+  loadTokenMap,
+  readStagedImplementer,
+  substituteTokens,
+  translateToolList,
+} from "../../scripts/lib/compose-agent.mjs";
 import { installShippedFiles } from "../../scripts/lib/docs.mjs";
 import { isDirectory, isFile } from "../../scripts/lib/fs.mjs";
 import { normaliseRepository } from "../../scripts/lib/manifest.mjs";
@@ -166,6 +174,7 @@ const PI = "pi";
  * @property {{ dir: string, bundled: string[], staged: string[], resources: PackageResources }} packages
  * @property {{ path: string, manifest: PiManifest }} manifest
  * @property {string} tokenMap
+ * @property {string | null} implementer
  * @property {string[]} warnings
  * @property {boolean} dryRun
  */
@@ -185,7 +194,7 @@ const PI = "pi";
 // The token-map contract version this installer implements (token-map.json
 // "version" field). A higher map version is rejected: the contract must be
 // extended before this installer can trust it.
-const CONTRACT_VERSION = 1;
+const CONTRACT_VERSION = 2;
 
 const PACKAGE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -260,19 +269,15 @@ const DEFAULT_LEGACY_SWEEP_RECORD = join(homedir(), ".agent-cortex", "legacy-swe
  *                                       receives the pipeline formula. Defaults to the cwd
  *                                       for a staging install and to null for `--output`,
  *                                       which writes nothing outside its output tree.
+ * @param {string} [options.implementer] Implementer profile to bind (default: the
+ *                                       profile recorded in an existing install, else
+ *                                       token-map.json's default, ralph).
  * @param {(name: string, fromDir?: string) => string | Promise<string>} [options.resolvePackage]
  *                                       Resolve an installed dependency to its
  *                                       directory (default: Node resolution from
  *                                       this package's own install)
  * @param {(msg: string) => void} [options.warn] Warning sink, also collected in `warnings`
- * @returns {Promise<{ output: string, agents: {name: string, filePath: string}[],
- *             skills: {skills: number, md: number, files: number, dir: string},
- *             shipped: {files: string[]},
- *             extensions: {files: number, dir: string},
- *             formula: import("../../scripts/lib/pipeline-formula.mjs").FormulaCopy,
- *             packages: {dir: string, bundled: string[], staged: string[], resources: {extensions: string[], skills: string[]}},
- *             manifest: {path: string, manifest: PiManifest},
- *             tokenMap: string, warnings: string[], dryRun: boolean }>}
+ * @returns {Promise<InstallPiResult>}
  */
 export async function installPi(options = {}) {
   const root = options.root ?? PACKAGE_ROOT;
@@ -293,12 +298,14 @@ export async function installPi(options = {}) {
     throw new Error(`refusing to stage the pi package into the package root ${output} — the installer clears its own output tree`);
   }
 
-  const tokenMap = await loadTokenMap(root);
-  if (typeof tokenMap.version === "number" && tokenMap.version > CONTRACT_VERSION) {
+  const sourceTokenMap = await loadTokenMap(root);
+  if (typeof sourceTokenMap.version === "number" && sourceTokenMap.version > CONTRACT_VERSION) {
     throw new Error(
-      `token-map.json version ${tokenMap.version} is newer than the contract version ${CONTRACT_VERSION} this installer implements — upgrade agent-cortex`,
+      `token-map.json version ${sourceTokenMap.version} is newer than the contract version ${CONTRACT_VERSION} this installer implements — upgrade agent-cortex`,
     );
   }
+  const bound = bindImplementer(sourceTokenMap, options.implementer ?? (await readStagedImplementer(output)));
+  const tokenMap = bound.tokenMap;
 
   const pluginRoot = options.pluginRoot ?? /** @type {string | undefined} */ (tokenMap.paths.plugin_root?.[PI]);
 
@@ -339,6 +346,7 @@ export async function installPi(options = {}) {
     packages,
     manifest,
     tokenMap: tokenMapFile,
+    implementer: bound.implementer ?? null,
     warnings,
     dryRun,
   };
@@ -368,6 +376,7 @@ async function installAgents({ root, agentsDir, dryRun, pluginRoot, tokenMap, wa
       dropNullTools: true,
       pluginRoot,
       resolveRelativePaths: true,
+      tokenMap,
       warn,
     });
     const tools = translateToolList(fm.tools, tokenMap, PI, { warn });

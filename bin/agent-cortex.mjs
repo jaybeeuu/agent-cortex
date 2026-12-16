@@ -111,6 +111,7 @@ if (parsed.command === "install") {
       dryRun: parsed.dryRun ?? false,
       ...(parsed.output ? { output: parsed.output } : {}),
       ...(parsed.pluginRoot ? { pluginRoot: parsed.pluginRoot } : {}),
+      ...(parsed.implementer ? { implementer: parsed.implementer } : {}),
       requireRegister: parsed.requireRegister ?? false,
     });
   } catch (err) {
@@ -151,10 +152,11 @@ if (parsed.command === "feedback") {
  * @param {boolean} [options.dryRun]
  * @param {string} [options.output]
  * @param {string} [options.pluginRoot]
+ * @param {string} [options.implementer]
  * @param {boolean} [options.requireRegister]
  * @returns {Promise<string[]>} What the installer wrote, for the update report
  */
-async function installHarness(harness, { dryRun = false, output, pluginRoot, requireRegister = false } = {}) {
+async function installHarness(harness, { dryRun = false, output, pluginRoot, implementer, requireRegister = false } = {}) {
   if (harness === "pi") {
     // A plain `agent-cortex install pi` stages the package into the home
     // install root (~/.agent-cortex/pi) and registers that directory with pi
@@ -166,6 +168,7 @@ async function installHarness(harness, { dryRun = false, output, pluginRoot, req
       warn: () => {}, // warnings surface once in the printed summary
       ...(output ? { output } : {}),
       ...(pluginRoot ? { pluginRoot } : {}),
+      ...(implementer ? { implementer } : {}),
     });
     printPiInstall(result);
     if (output === undefined) {
@@ -211,6 +214,7 @@ async function installHarness(harness, { dryRun = false, output, pluginRoot, req
     dryRun,
     warn: () => {}, // warnings surface once via result.warnings
     ...(output ? { output } : {}),
+    ...(implementer ? { implementer } : {}),
   });
   for (const warning of result.warnings) {
     process.stdout.write(`  ⚠ ${warning}\n`);
@@ -512,6 +516,9 @@ function printPiInstall(result) {
     process.stdout.write(`  ✓ Copied ${transitive} transitive dependency tree(s) → ${result.packages.dir}\n`);
   }
   process.stdout.write(`  ✓ ${result.dryRun ? "Would write" : "Wrote"} ${result.manifest.path} (version ${result.manifest.manifest.version})\n`);
+  if (result.implementer !== null) {
+    process.stdout.write(`  ✓ Implementer binding: ${result.implementer} (recorded in ${result.tokenMap})\n`);
+  }
   for (const warning of result.warnings) {
     process.stdout.write(`  ⚠ ${warning}\n`);
   }

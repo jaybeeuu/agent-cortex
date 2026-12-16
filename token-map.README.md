@@ -94,6 +94,15 @@ promise that its argument is a model-callable tool.
   nothing — and never a call shape, so the rule outlives the mechanism changing. `flush_window`
   replaced `clear_window`, whose pi column named a session switch the model could not call; the rule
   it stated could not be acted on where it was stated.
+  `implementer` is the one `agent` row: the execution system approved work is handed to. Its
+  `capabilities.implementer` row is the default (`ralph`) on both harnesses, and
+  `implementers.profiles` lists the profiles an install may bind. `agent-cortex install <harness>
+  --implementer <profile>` binds a listed profile on both harnesses, records it in the staged
+  `token-map.json`, and refuses a profile the map does not list. An `agent` is prose-only, like a
+  command: it is never model-callable and cannot appear in a tool list.
+- **`implementers`** — the named implementer profiles an install may bind, the default profile, and
+  the handoff protocol each profile carries. The binding is deployment configuration, not a harness
+  fork: both harness columns resolve to the bound profile.
 - **`paths`** — `plugin_root`, `agents_dir`, `skills_dir`, and `skill_anatomy`. These are the
   install-time variables that differ per harness. `plugin_root` is the anchor; the others
   resolve relative to it (`{base, relative}` specs) so a harness only overrides the single

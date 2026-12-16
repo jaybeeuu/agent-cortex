@@ -80,7 +80,15 @@ import { spawn } from "node:child_process";
 import { join, dirname, basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
-import { composeAgent, isAllTools, loadTokenMap, substituteTokens, translateToolList } from "../../scripts/lib/compose-agent.mjs";
+import {
+  bindImplementer,
+  composeAgent,
+  isAllTools,
+  loadTokenMap,
+  readStagedImplementer,
+  substituteTokens,
+  translateToolList,
+} from "../../scripts/lib/compose-agent.mjs";
 import { installShippedFiles } from "../../scripts/lib/docs.mjs";
 import { isDirectory, isFile } from "../../scripts/lib/fs.mjs";
 import { normaliseRepository } from "../../scripts/lib/manifest.mjs";
@@ -145,7 +153,7 @@ const SETTINGS_OWNED_KEYS = ["enabledPlugins", "extraKnownMarketplaces"];
 // The token-map contract version this installer implements (token-map.json
 // "version" field). A higher map version is rejected: the contract must be
 // extended before this installer can trust it.
-const CONTRACT_VERSION = 1;
+const CONTRACT_VERSION = 2;
 
 const CLAUDE = "claude";
 
@@ -183,7 +191,7 @@ async function buildAgents(root, { pluginRoot, tokenMap, warn }) {
     const dir = join(root, "agents", entry.name);
     if (!(await isFile(join(dir, "agent.md"))) || !(await isFile(join(dir, "claude", "frontmatter.json")))) continue;
 
-    const fm = await composeAgent(root, entry.name, CLAUDE, { pluginRoot, resolveRelativePaths: true, warn });
+    const fm = await composeAgent(root, entry.name, CLAUDE, { pluginRoot, resolveRelativePaths: true, tokenMap, warn });
     const slug = fm.name.startsWith(NAME_PREFIX) ? fm.name.slice(NAME_PREFIX.length) : fm.name;
     // The authored list resolves through token-map.json's claude column, exactly
     // as bin/installers/pi.mjs resolves it through the pi column: an authored
@@ -742,6 +750,8 @@ async function isSymlink(filePath) {
  * @property {{ path: string, action: string, removedSymlink: boolean } | null} settings
  * @property {{ path: string, action: string, removedSymlink: boolean } | null} instructions
  * @property {string} pluginVersion
+ * @property {string} tokenMap
+ * @property {string | null} implementer
  * @property {string[]} warnings
  * @property {boolean} dryRun
  */
@@ -769,14 +779,17 @@ async function isSymlink(filePath) {
  * @param {string | null} [options.projectDir] Consumer project whose `.beads/formulas/`
  *                                       receives the pipeline formula. Defaults to the cwd
  *                                       for a plain install and to null for `--output`.
+ * @param {string} [options.implementer] Implementer profile to bind (default: the
+ *                                       profile recorded in an existing install, else
+ *                                       token-map.json's default, ralph).
  * @param {(msg: string) => void} [options.warn] Warning sink, also collected in `warnings`.
  * @returns {Promise<InstallClaudeResult>}
  */
-export async function installClaude({ root = PACKAGE_ROOT, output, dryRun = false, pluginRoot, settingsPath, instructionsPath, projectDir, warn = DEFAULT_WARN } = {}) {
-  const tokenMap = await loadTokenMap(root);
-  if (typeof tokenMap.version === "number" && tokenMap.version > CONTRACT_VERSION) {
+export async function installClaude({ root = PACKAGE_ROOT, output, dryRun = false, pluginRoot, settingsPath, instructionsPath, projectDir, implementer, warn = DEFAULT_WARN } = {}) {
+  const sourceTokenMap = await loadTokenMap(root);
+  if (typeof sourceTokenMap.version === "number" && sourceTokenMap.version > CONTRACT_VERSION) {
     throw new Error(
-      `token-map.json version ${tokenMap.version} is newer than the contract version ${CONTRACT_VERSION} this installer implements — upgrade agent-cortex`,
+      `token-map.json version ${sourceTokenMap.version} is newer than the contract version ${CONTRACT_VERSION} this installer implements — upgrade agent-cortex`,
     );
   }
 
@@ -787,6 +800,8 @@ export async function installClaude({ root = PACKAGE_ROOT, output, dryRun = fals
   };
 
   const out = output ?? DEFAULT_OUTPUT;
+  const bound = bindImplementer(sourceTokenMap, implementer ?? (await readStagedImplementer(out)));
+  const tokenMap = bound.tokenMap;
   // The marketplace manifest is part of the home install (default target) only:
   // --output is generate-only (tests/CI), matching its no-registration semantics.
   const isDefaultInstall = output === undefined;
@@ -800,7 +815,7 @@ export async function installClaude({ root = PACKAGE_ROOT, output, dryRun = fals
   // or a tmp dir, never claude-extras/, but clearing the output first would
   // still destroy sources if they ever collided). They are re-copied fresh in
   // the write phase. In dry-run nothing is cleaned or written.
-  const cleanable = ["agents", "skills", "docs", ".claude-plugin", "hooks", "scripts", "hooks.json", ".mcp.json"];
+  const cleanable = ["agents", "skills", "docs", ".claude-plugin", "hooks", "scripts", "hooks.json", ".mcp.json", "token-map.json"];
   const handAuthored = await buildHandAuthored(root);
 
   // Regenerate the plugin children (removes stale output from earlier flows,
@@ -861,6 +876,8 @@ export async function installClaude({ root = PACKAGE_ROOT, output, dryRun = fals
     handAuthored: handAuthored.map((f) => f.rel),
     settings,
     instructions,
+    tokenMap: join(out, "token-map.json"),
+    implementer: bound.implementer ?? null,
     warnings,
     dryRun,
   };
@@ -908,6 +925,8 @@ export async function installClaude({ root = PACKAGE_ROOT, output, dryRun = fals
   await mkdir(join(out, ".claude-plugin"), { recursive: true });
   await writeFile(join(out, ".claude-plugin", "plugin.json"), pluginJson);
   console.log(`Wrote ${join(out, ".claude-plugin", "plugin.json")}`);
+  await writeFile(join(out, "token-map.json"), `${JSON.stringify(tokenMap, null, 2)}\n`);
+  console.log(`Wrote ${join(out, "token-map.json")}${bound.implementer ? ` (implementer: ${bound.implementer})` : ""}`);
 
   if (isDefaultInstall && manifestPath && marketplaceManifest) {
     const manifestDir = dirname(manifestPath);

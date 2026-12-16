@@ -1,7 +1,7 @@
 {
   "name": "agent-cortex token map",
   "description": "Central mapping of capability names and kinds, paths, and agent naming conventions across the claude and pi harnesses. Single source of truth for install-time token substitution. See token-map.README.md for the design rationale.",
-  "version": 1,
+  "version": 2,
   "harnesses": ["claude", "pi"],
   "token_format": {
     "convention": "{{TYPE:NAME}}",
@@ -39,7 +39,16 @@
     "interrupt_checkpoint": { "claude": null, "pi": { "name": "interrupt_checkpoint", "type": "tool" } },
     "interrupt_resume": { "claude": null, "pi": { "name": "interrupt_resume", "type": "tool" } },
     "compact_window": { "claude": { "name": "/compact", "type": "command" }, "pi": { "name": "request_compact", "type": "tool" } },
-    "flush_window": { "claude": { "name": "/clear", "type": "command" }, "pi": { "name": "request_flush", "type": "tool" } }
+    "flush_window": { "claude": { "name": "/clear", "type": "command" }, "pi": { "name": "request_flush", "type": "tool" } },
+    "implementer": { "claude": { "name": "ralph", "type": "agent" }, "pi": { "name": "ralph", "type": "agent" } }
+  },
+  "implementers": {
+    "description": "Named execution systems the install-time {{CAPABILITY:implementer}} binding can select. The capabilities.implementer row is the default (ralph) on both harnesses; --implementer <profile> binds another listed profile on both harnesses, records it in the staged token-map.json, and refuses a profile not listed here.",
+    "default": "ralph",
+    "profiles": {
+      "ralph": { "handoff": "peer-message" },
+      "gc": { "handoff": "factory-queue" }
+    }
   },
   "paths": {
     "plugin_root": {
@@ -118,7 +127,8 @@
       "interrupt_checkpoint": "The checkpoint half of the interrupt protocol, pi-only: guppi takes a resume point by calling this tool, while Claude Code checkpoints on its own with no tool to call, so the claude column is null and no claude frontmatter lists it. It is a tool-list row, not a prose row — prose must never tokenise it, for the reason recorded on interrupt_rewind.",
       "interrupt_resume": "The resume tool as a tool-list row, for an agent that declares its tools per harness (guppi lists it in agents/guppi/pi/frontmatter.json). It is distinct from the interrupt_rewind prose row, which maps the same pi name to Claude Code's user-run /rewind: a tool list cannot carry /rewind, because the agent cannot call a user command, so the claude column is null and no claude frontmatter lists it.",
       "compact_window": "How a stay treats the window. Consumed by agents/guppi/agent.md's Context lifecycle, which names the row once and states what a stay does to the window. The row maps a name, not a protocol, and its two values differ in kind — Claude Code's built-in /compact command on claude, this package's own session-transition extension's request_compact tool on pi — so the surrounding prose describes only what both do (the window is summarised and its recent tail is kept) and never a call shape. Neither side may be null: a null would drop the token and leave the sentence that named the mechanism short of a name. The row is a mixed-kind one for the same reason as post_merge_watch: that is what each harness supplies.",
-      "flush_window": "How a switch treats the window. Consumed by agents/guppi/agent.md's Context lifecycle, which names the row once and states that a switch drops the window and carries nothing across. The row maps a name, not a protocol, and its two values differ in kind — Claude Code's built-in /clear command on claude, this package's own session-transition extension's request_flush tool on pi — so the surrounding prose describes only what both do (the window is dropped, and nothing is carried into the replacement) and never a call shape. A flush carries no handoff on either harness: the replacement session is seeded with nothing, and the next session's own session start re-establishes the rubric and the queue. The row replaced clear_window, whose pi column was a session switch the model could not call; the row now names a tool on pi, so the rule can be acted on where it is stated."
+      "flush_window": "How a switch treats the window. Consumed by agents/guppi/agent.md's Context lifecycle, which names the row once and states that a switch drops the window and carries nothing across. The row maps a name, not a protocol, and its two values differ in kind — Claude Code's built-in /clear command on claude, this package's own session-transition extension's request_flush tool on pi — so the surrounding prose describes only what both do (the window is dropped, and nothing is carried into the replacement) and never a call shape. A flush carries no handoff on either harness: the replacement session is seeded with nothing, and the next session's own session start re-establishes the rubric and the queue. The row replaced clear_window, whose pi column was a session switch the model could not call; the row now names a tool on pi, so the rule can be acted on where it is stated.",
+      "implementer": "The execution system guppi hands approved work to. The capabilities.implementer row is the default on both harnesses (ralph). A named profile selects a different implementer at install time through --implementer, and each profile records the handoff protocol that goes with it; an install refuses a profile the map does not list."
     },
     "paths": {
       "pi": "plugin_root is the staged package `agent-cortex install pi` materialises at ~/.agent-cortex/pi; pi loads that directory by path and the shipped extensions resolve their own resources relative to it (agent-modes computes plugin_root from its actual install location). A checkout or symlinked install differs — installers compute plugin_root from the actual resolution and can override it (--plugin-root).",
@@ -131,19 +141,21 @@
     }
   },
   "contract": {
-    "version": 1,
+    "version": 2,
     "summary": "Installers substitute {{CAPABILITY:...}}, {{PATH:...}}, and {{SECTION:...}} tokens in generated harness files using this map. This contract is the single reference installers must implement; token-map.json is the data those rules operate on.",
     "harness_ids": ["claude", "pi"],
     "binding": "The harness id is the same value the installer is invoked with (agent-cortex install <harness>). Each harness reads its own column from the capabilities, paths, and agents sections.",
     "substitution_order": ["SECTION", "CAPABILITY", "PATH"],
     "rules": [
       "CAPABILITY: replace {{CAPABILITY:<key>}} with capabilities.<key>.<harness>.name. Canonical keys are exact, case-sensitive strings (the names the canonical sources in agents/<name>/agent.md are authored with).",
-      "CAPABILITY kind: every row value is either null or an object {name, type} whose type is `tool` or `command`. The kind is per harness, because the same capability genuinely differs between them (interrupt_rewind is a pi tool and a claude command). A string value is invalid — there is no shorthand.",
+      "CAPABILITY kind: every row value is either null or an object {name, type} whose type is `tool`, `command` or `agent`. The kind is per harness, because the same capability genuinely differs between them (interrupt_rewind is a pi tool and a claude command). A string value is invalid — there is no shorthand.",
       "CAPABILITY tool: a `tool` is model-callable and may appear in a tool list.",
       "CAPABILITY command: a `command` is invoked directly by the user or agent (a slash command, or an extension's command). It may appear in rendered prose and must never appear in a tool list — a tool-list context that resolves to a `command` is a hard error naming the canonical key, never a silent omission.",
+      "CAPABILITY agent: an `agent` is a named collaborator that receives work, never a model-callable tool. It may appear in rendered prose and must never appear in a tool list — a tool-list context that resolves to an `agent` is a hard error naming the canonical key.",
       "CAPABILITY null: a null value means the harness has no equivalent. In prose, remove the token (and emit a warning). In a tool-list context (frontmatter tools: [...]), omit the entry. Do not substitute an empty string.",
       "CAPABILITY unknown: a {{CAPABILITY:<key>}} with no entry in capabilities is a hard error — the map must be extended. This mirrors the generators (bin/installers/claude.mjs, bin/installers/pi.mjs), which throw on unknown capabilities.",
       "PATH named key: replace {{PATH:<key>}} with the resolved value of paths.<key>.<harness>.",
+      "IMPLEMENTER binding: capabilities.implementer is the default implementer on both harnesses (ralph). implementers.profiles lists the profiles an install may bind; `agent-cortex install <harness> --implementer <profile>` binds a listed profile on both harnesses, records it in the staged token-map.json, and refuses an unlisted profile.",
       "PATH relative: replace {{PATH:<relative>}} with plugin_root + '/' + <relative> (e.g. {{PATH:skills/workflow/plan/SKILL.md}}).",
       "PATH relative skill: a relative arg whose first segment is `skills` is authored against the repository tree, which nests every skill at skills/<group>/<name>/<file>. Map it onto the harness's staged shape from layouts.skills.<harness>: `grouped` keeps it as written, `flat` drops the group segment (skills/<name>/<file>) because that installer copies skills flat. An arg with fewer than three segments is a hard error — no install has a skill one level under skills/.",
       "PATH resolution: a value may be a literal string, an ${ENV_VAR} token, or a {base, relative} spec. Resolve {base, relative} by joining relative onto the resolved base. Leave ${ENV_VAR} values verbatim — the harness expands them at runtime (claude's ${CLAUDE_PLUGIN_ROOT}).",
@@ -158,6 +170,7 @@
       "null_capability_in_prose": "warn and drop the token",
       "null_capability_in_tool_list": "omit the entry from the array",
       "command_in_tool_list": "throw, naming the canonical key — a command is not a tool and omitting it silently would hide the defect",
+      "unknown_implementer_profile": "throw, naming the unknown profile and the known profiles — only a listed profile may be bound",
       "unsupported_version": "throw with the supported version range"
     }
   }

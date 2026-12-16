@@ -70,6 +70,7 @@ const PRE_RENAME_NAMES = {
   interrupt_resume: { claude: null, pi: "interrupt_resume" },
   compact_window: { claude: "/compact", pi: "request_compact" },
   flush_window: { claude: "/clear", pi: "request_flush" },
+  implementer: { claude: "ralph", pi: "ralph" },
 };
 
 /**
@@ -180,7 +181,7 @@ describe("token-map.json capabilities table", () => {
         assert.equal(typeof binding, "object", `row "${key}" ${harness} is not a bare string`);
         assert.equal(typeof binding.name, "string", `row "${key}" ${harness} names a capability`);
         assert.ok(
-          binding.type === "tool" || binding.type === "command",
+          binding.type === "tool" || binding.type === "command" || binding.type === "agent",
           `row "${key}" ${harness} has a kind (got ${JSON.stringify(binding.type)})`,
         );
       }
@@ -222,6 +223,10 @@ describe("token-map.json capabilities table", () => {
     // pi's post-merge-watch is an extension's CLI flag, not a model-callable tool.
     assert.equal(capabilities.post_merge_watch?.pi?.type, "command");
     assert.equal(capabilities.post_merge_watch?.claude?.type, "tool");
+    // The implementer is an agent named through the install-time binding, so its
+    // row is an agent on both harnesses, never a tool or a command.
+    assert.equal(capabilities.implementer?.claude?.type, "agent");
+    assert.equal(capabilities.implementer?.pi?.type, "agent");
   });
 });
 

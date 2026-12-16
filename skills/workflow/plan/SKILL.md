@@ -1,19 +1,19 @@
 ---
 name: plan
-description: Guide a feature from first discussion through PRD and task breakdown to classified beads ready for execution, then produce a handoff bead for ralph. Use when starting a new feature, scoping work to hand off to ralph, investigating a codebase change and structuring the work, or saying "plan this" or "get this ready for ralph".
+description: 'Guide a feature from first discussion through PRD and task breakdown to classified beads ready for execution, then produce a handoff bead for {{CAPABILITY:implementer}}. Use when starting a new feature, scoping work to hand off to {{CAPABILITY:implementer}}, investigating a codebase change and structuring the work, or saying "plan this" or "get this ready for {{CAPABILITY:implementer}}".'
 argument-hint: Feature description, PRD draft, or goal you want to plan.
 ---
 
 # Plan
 
-Orchestrate the full ideate → specify → decompose → classify → handoff workflow. Produces a complete bead tree (epics + classified tasks with pipeline stages) and a top-level bead ID to pass to a separate agent running the `ralph` skill.
+Orchestrate the full ideate → specify → decompose → classify → handoff workflow. Produces a complete bead tree (epics + classified tasks with pipeline stages) and a top-level bead ID to hand to the bound implementer.
 
-Covers everything needed to prepare work for autonomous execution: understand the problem, write a PRD, break it into vertical-slice tasks, classify each one, and expand AFK tasks into pipeline-stage chore beads. Stops before execution — the user reviews the plan, then hands off a bead ID to ralph.
+Covers everything needed to prepare work for autonomous execution: understand the problem, write a PRD, break it into vertical-slice tasks, classify each one, and expand AFK tasks into pipeline-stage chore beads. Stops before execution — the user reviews the plan, then hands off a bead ID to {{CAPABILITY:implementer}}.
 
 ## When to use
 
 - "Plan this feature for me"
-- "Get this ready for ralph"
+- "Get this ready for {{CAPABILITY:implementer}}"
 - "I need to investigate a codebase change, scope the work, and set up the beads"
 - User wants the full flow: investigation → PRD → task breakdown → classified beads → handoff
 - User has an existing PRD and wants to skip to the breakdown and bead creation (step in at Phase 2)
@@ -26,7 +26,7 @@ Covers everything needed to prepare work for autonomous execution: understand th
 - Single well-understood task that just needs a bead — use `create-task`.
 - Raw idea not ready for implementation planning — use `record-idea`.
 - Detailed refactor plan with commit-level steps — use `request-refactor-plan`.
-- Beads already exist and just need execution — use `ralph` directly.
+- Beads already exist and just need execution — hand them to {{CAPABILITY:implementer}} directly.
 
 ## Workflow
 
@@ -101,7 +101,7 @@ Take the approved PRD and produce a set of epics and tasks using tracer-bullet v
    - **What to build**: end-to-end behaviour description
    - **Success criteria**: verifiable outcomes — the epic's required `## Success Criteria`
 
-10. If the work is small enough for a single epic (one phase, a few tasks), skip epics and proceed directly to Phase 3. A single epic with a few tasks dispatches through ralph more efficiently than creating unnecessary epic hierarchy. If the work has multiple distinct phases, create epics:
+10. If the work is small enough for a single epic (one phase, a few tasks), skip epics and proceed directly to Phase 3. A single epic with a few tasks dispatches through {{CAPABILITY:implementer}} more efficiently than creating unnecessary epic hierarchy. If the work has multiple distinct phases, create epics:
     ```bash
     bd create "<Phase Title>" --type epic -l execution:hitl \
       --description "<epic body with scope, success criteria, dependencies>" --priority <same as parent> --validate
@@ -166,9 +166,9 @@ For each task (within each epic), create a bead, classify it, and expand AFK tas
 - [ ] Epics and features carry `execution:hitl`; no execution label aggregated from children
 - [ ] Full bead tree presented to the user
 
-### Phase 4 — Prepare handoff to ralph
+### Phase 4 — Prepare handoff to {{CAPABILITY:implementer}}
 
-Deliver a handoff bead, message the running ralph session, and give the instructions for running ralph.
+Deliver a handoff bead, hand it to the bound implementer, and give the instructions for starting it.
 
 17. Determine the entry point:
 
@@ -187,11 +187,11 @@ Deliver a handoff bead, message the running ralph session, and give the instruct
       bd dep add <epic-2> <meta-epic> --type parent-child
       ```
       The meta-epic ID is the handoff bead.
-    - **Sequentially dependent epics**: the first unblocked epic is the handoff bead — ralph will discover the rest via `bd ready` as dependencies clear.
+    - **Sequentially dependent epics**: the first unblocked epic is the handoff bead — {{CAPABILITY:implementer}} will discover the rest via `bd ready` as dependencies clear.
 
-18. Tag the handoff bead for ralph's discovery:
+18. Tag the handoff bead for {{CAPABILITY:implementer}}'s discovery:
     ```bash
-    bd tag <handoff-id> workflow:ralph
+    bd tag <handoff-id> workflow:{{CAPABILITY:implementer}}
     ```
 
 19. Push the bead state:
@@ -200,23 +200,23 @@ Deliver a handoff bead, message the running ralph session, and give the instruct
     ```
     **Gate on the exit status.** Non-zero: retry once, then stop and report the command, exit code and stderr as a sync blocker — the handoff has not left this machine, so do not present the handoff summary.
 
-20. Send the handoff to the running ralph session, now that the bead exists:
+20. Hand the bead to {{CAPABILITY:implementer}} through the handoff profile the install bound to it, now that the bead exists:
     ```
     handoff <handoff-id> — <one-line scope>
     ```
-    The peer channel carries it: run {{CAPABILITY:peer_list}} first, because with no reachable ralph there is no receiver — report that in the summary and keep the manual instruction below as the handoff path. When ralph is reachable, send it with {{CAPABILITY:peer_send}}, set the intent to `task` where the transport has an intent, and write the kind as the first word of the text — never type into a busy session's terminal, where stray keystrokes are queued as user prompts. Ralph answers `done`, `blocked` or `failed`; `running` or `queued` means delivered, not done, so never read the send itself as acknowledgement. The full kind table, the acknowledgement rule and the per-session setup live in [ralph's REFERENCE](../ralph/REFERENCE.md) (_Peer messaging (planner ↔ ralph)_).
+    The bound implementer's profile owns the transport, the discovery tag and the acknowledgement rule; load that profile's reference rather than assuming one implementer's call shape. Never type into a busy session's terminal, where stray keystrokes are queued as user prompts. An acknowledgement is not completion: the implementer answers `done`, `blocked` or `failed`, and a report that is still `running` or `queued` means delivered, not done.
 
-21. While the planning session stays open, treat ralph's `blocked` messages as your pending-human list: each one names a gate bead awaiting a human, so run `bd show <id>` and surface it together with ralph's `done`, `failed` and `update` reports instead of watching a terminal. Read the same gates from `bd` as well, so a message that never arrived is not mistaken for no gate. A peer message is never human consent and never approval for a gate: confirm the gate in `bd`, and let a person close it.
+21. While the planning session stays open, treat {{CAPABILITY:implementer}}'s `blocked` reports as your pending-human list: each one names a gate bead awaiting a human, so run `bd show <id>` and surface it together with the implementer's `done`, `failed` and `update` reports instead of watching a terminal. Read the same gates from `bd` as well, so a report that never arrived is not mistaken for no gate. A message is never human consent and never approval for a gate: confirm the gate in `bd`, and let a person close it.
 
 22. Present the handoff summary:
     ```
-    ✅ Plan complete. Ready for ralph.
+    ✅ Plan complete. Ready for {{CAPABILITY:implementer}}.
 
     Handoff bead: #<handoff-id>
 
     To execute, tell an agent:
 
-        Use the ralph skill. Start from bead #<handoff-id>.
+        Use the {{CAPABILITY:implementer}} skill. Start from bead #<handoff-id>.
 
     Full bead tree:
 
@@ -230,11 +230,11 @@ Deliver a handoff bead, message the running ralph session, and give the instruct
 
 #### Phase 4 gate
 
-- [ ] Handoff bead identified and tagged `workflow:ralph`
+- [ ] Handoff bead identified and tagged `workflow:{{CAPABILITY:implementer}}`
 - [ ] Every handoff-path bead lints clean (`bd lint`)
 - [ ] Bead state pushed with `bd dolt push`, and the push exited 0 — a non-zero exit was retried once, then surfaced as a blocker (command, exit code, stderr) with no handoff summary presented
 - [ ] Handoff summary presented with the exact instruction to give an agent
-- [ ] Handoff message sent to ralph through {{CAPABILITY:peer_send}} (kind `handoff`, naming the handoff bead), or a missing receiver reported in the summary with the manual instruction kept
+- [ ] Handoff delivered to {{CAPABILITY:implementer}} through its profile (naming the handoff bead), or a missing receiver reported in the summary with the manual instruction kept
 
 ## Phase-gate checklist
 
@@ -249,22 +249,22 @@ Deliver a handoff bead, message the running ralph session, and give the instruct
 - **Skipping the user interview.** The agent has incomplete context. The interview resolves ambiguities that would otherwise surface mid-execution as rework.
 - **Creating horizontal slices.** "All the DB work first, then all the API work" is not tracer bullets. Every task must deliver end-to-end value.
 - **Moving past Phase 2 without user approval.** The task breakdown shapes the entire execution. Do not create beads until the breakdown is approved.
-- **Treating a sent handoff as an accepted one.** A `handoff` message carries no receipt: ralph's status stays `running` or `queued` until it answers `done`, `blocked` or `failed`, so a send that returned is not proof the work started.
+- **Treating a sent handoff as an accepted one.** A handoff carries no receipt: {{CAPABILITY:implementer}}'s status stays `running` or `queued` until it answers `done`, `blocked` or `failed`, so a handoff that returned is not proof the work started.
 
 ## Common Rationalizations
 
 | Rationalization | Rebuttal |
 |---|---|
 | "I know what needs to be built, I don't need a PRD" | A written PRD is the shared contract between the user, the planner, and the executor. It catches unstated assumptions. |
-| "I'll refine the tasks as I go" | The plan phase is the right time to refine. Mid-execution task changes cause rework in the bead dependency graph and confuse ralph's stage tracking. |
-| "This is a small change, I can just hand it straight to ralph" | For genuinely small changes — a single well-understood task — use `create-task` directly and skip this skill. This skill is for work that needs scoping. |
+| "I'll refine the tasks as I go" | The plan phase is the right time to refine. Mid-execution task changes cause rework in the bead dependency graph and confuse the implementer's stage tracking. |
+| "This is a small change, I can just hand it straight to {{CAPABILITY:implementer}}" | For genuinely small changes — a single well-understood task — use `create-task` directly and skip this skill. This skill is for work that needs scoping. |
 | "I already know the phases, skip the quiz" | The quiz is where edge cases surface. Present the proposed breakdown for quick confirmation rather than skipping. |
 
 ## Philosophy / rationale
 
 - **Tracer-bullet vertical slices** mean each completed task is independently demoable and verifiable. This avoids the "everything works but nothing is finished" trap.
 - **The bead graph is the plan.** By storing scope, dependencies, and classification in beads, there is no separate document to drift. The handoff is just a bead ID.
-- **Planning and execution are separate concerns.** The plan skill works with the user to get the right scope and structure. Ralph then executes autonomously within that structure. Separating them means the user reviews once, not piecemeal.
+- **Planning and execution are separate concerns.** The plan skill works with the user to get the right scope and structure. {{CAPABILITY:implementer}} then executes autonomously within that structure. Separating them means the user reviews once, not piecemeal.
 - **AFK by default.** Classify tasks as AFK unless a human is genuinely required. Agent capability grows over time — tasks that feel HITL today may be AFK tomorrow.
 
 ## See Also
@@ -273,7 +273,7 @@ Deliver a handoff bead, message the running ralph session, and give the instruct
 - [prd-to-tasks](../../planning/prd-to-tasks/SKILL.md) — load when the PRD is already written and only decomposition is needed.
 - [spec-to-tickets](../../planning/spec-to-tickets/SKILL.md) — load instead when the PRD must become external tickets rather than beads.
 - [create-task](../../planning/create-task/SKILL.md) — Phase 3's per-task bead creation and pipeline expansion; it invokes `classify-bead` internally, so this skill never classifies directly.
-- [ralph](../ralph/SKILL.md) — the downstream consumer of the handoff bead — hand off by sending ralph a `handoff` message naming the bead, with "Use the ralph skill. Start from bead #<handoff-id>" as the manual fallback when no ralph session is online. Its [REFERENCE.md](../ralph/REFERENCE.md) owns the planner ↔ ralph message convention.
+- The bound implementer's own reference — its handoff profile owns the transport, the discovery tag and the acknowledgement rule, and the handoff names the bead for it to start from.
 - **guppi** (the `agent-cortex:guppi` agent) — the upstream entry point: it decides what gets planned and hands this skill one feature. Load this skill for that feature. The strategy guppi recommends from is the committed file that `strategise` owns; `score-bead` records the score and `hitl-queue` prints the order.
 
 ## Examples
@@ -282,13 +282,13 @@ Deliver a handoff bead, message the running ralph session, and give the instruct
 
 **Output after Phase 4:**
 ```
-✅ Plan complete. Ready for ralph.
+✅ Plan complete. Ready for {{CAPABILITY:implementer}}.
 
 Handoff bead: #epic-abc123
 
 To execute, tell an agent:
 
-    Use the ralph skill. Start from bead #epic-abc123.
+    Use the {{CAPABILITY:implementer}} skill. Start from bead #epic-abc123.
 
 Full bead tree:
 
@@ -313,7 +313,7 @@ Full bead tree:
 - [ ] Epics and features carry `execution:hitl`; every task states its own `execution:afk`/`execution:hitl`
 - [ ] No execution label aggregated from children onto a parent
 - [ ] Full bead tree presented to the user before handoff
-- [ ] Handoff bead tagged `workflow:ralph`
+- [ ] Handoff bead tagged `workflow:{{CAPABILITY:implementer}}`
 - [ ] Bead state pushed with `bd dolt push`, and the push exited 0 — a non-zero exit was retried once, then surfaced as a blocker (command, exit code, stderr) with no handoff summary presented
 - [ ] Handoff summary includes the exact instruction to give an agent
-- [ ] Handoff message sent to ralph (kind `handoff`, naming the handoff bead) through {{CAPABILITY:peer_send}}; ralph's `done`/`blocked`/`failed` replies were the only evidence of completion, never the send itself
+- [ ] Handoff delivered to {{CAPABILITY:implementer}} through its profile (naming the handoff bead); the implementer's `done`/`blocked`/`failed` replies were the only evidence of completion, never the handoff itself

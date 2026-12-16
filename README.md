@@ -269,6 +269,7 @@ a re-run never accumulates stale copies.
 | `--dry-run` | Show what would be staged and registered without writing or spawning anything |
 | `--output <dir>` | Stage into `<dir>` only — no registration (tests/CI) |
 | `--plugin-root <dir>` | Override the plugin root used for `{{PATH:...}}` tokens (default: token-map.json's pi value — use it for checkout or symlinked installs) |
+| `--implementer <profile>` | Bind `{{CAPABILITY:implementer}}` to a listed implementer profile on both harnesses (default: `ralph`); an unknown profile is refused, and the staged `token-map.json` records the binding |
 | `--require-register` | Fail the install when the `pi` CLI cannot drive registration; by default a missing CLI warns and prints the commands to run |
 
 If the `pi` CLI is not on `PATH`, the staged package is correct but unregistered:

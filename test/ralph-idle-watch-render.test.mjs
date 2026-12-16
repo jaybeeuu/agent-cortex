@@ -14,7 +14,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { createTempRoot } from "./helpers/temp-root.mjs";
@@ -26,6 +26,7 @@ const CLI_PATH = join(ROOT, "bin", "agent-cortex.mjs");
 const REFERENCE_HEADING = "## Idle Watch";
 const AGENT_HEADING = "## Idle watch";
 const WAKE_HEADING = "## Wake mechanism";
+const IDLE_WATCH_HEADING = "## Background idle watch";
 const FALLBACK_HEADING = "### No mechanism in this session";
 
 /** Where each harness materialises the two authored homes: pi keeps the grouped
@@ -65,7 +66,7 @@ function runCli(args) {
 }
 
 /** Stage both installs once and read the rendered ralph agent and idle-watch reference.
- * @returns {Promise<{ pi: { agent: string, reference: string }, claude: { agent: string, reference: string } }>} */
+ * @returns {Promise<{ pi: { root: string, agent: string, reference: string }, claude: { root: string, agent: string, reference: string } }>} */
 let staged = null;
 function stageBoth() {
   staged ??= (async () => {
@@ -78,6 +79,7 @@ function stageBoth() {
       assert.equal(result.exitCode, 0, `install ${harness} failed: ${result.stdout}${result.stderr}`);
       output.push(result.stdout, result.stderr);
       rendered[harness] = JSON.stringify({
+        root: out,
         agent: await readFile(join(out, ...RENDERED[harness].agent), "utf-8"),
         reference: await readFile(join(out, ...RENDERED[harness].reference), "utf-8"),
       });
@@ -196,5 +198,33 @@ describe("ralph's idle watch renders per harness", () => {
       assert.ok(tools.includes(own), `${harness} grants ralph ${own}`);
       assert.ok(!tools.includes(other), `${harness} does not grant ralph ${other}`);
     }
+  });
+
+  it("names each harness's own mechanism in its wake section, and not the other's", async () => {
+    const { pi, claude } = await stageBoth();
+
+    for (const [harness, agent] of /** @type {const} */ ([
+      ["pi", pi.agent],
+      ["claude", claude.agent],
+    ])) {
+      const wake = section(agent, IDLE_WATCH_HEADING);
+      const { own, other } = MECHANISM[harness];
+      assert.ok(wake.includes(own), `${harness} wake section names ${own}`);
+      assert.ok(!wake.includes(other), `${harness} wake section names no ${other}`);
+    }
+  });
+
+  it("keeps pi-only details out of the claude wake section and resolves its check path", async () => {
+    const { claude } = await stageBoth();
+    const wake = section(claude.agent, IDLE_WATCH_HEADING);
+
+    // The env var is the pi extension's, and the grouped source path does not
+    // exist in claude's flat skill layout, so neither belongs in this section.
+    assert.doesNotMatch(wake, /AGENT_CORTEX_IDLE_WATCH_CHECK/, "the claude wake section names no pi-only env var");
+    assert.doesNotMatch(wake, /skills\/workflow\//, "the claude wake section names no grouped source path");
+
+    const row = wake.match(/\$\{CLAUDE_PLUGIN_ROOT\}\/(\S*idle-check\.mjs)/);
+    assert.ok(row, "the claude wake section names the check under the plugin root");
+    assert.ok((await stat(join(claude.root, row[1]))).isFile(), `the check resolves in the claude layout: ${row[1]}`);
   });
 });

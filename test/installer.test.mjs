@@ -24,7 +24,7 @@ import {
 import { fileURLToPath } from "node:url";
 import { dirname, join, relative } from "node:path";
 import { installClaude } from "../bin/installers/claude.mjs";
-import { composeAgent } from "../scripts/lib/compose-agent.mjs";
+import { composeAgent, loadTokenMap, substituteTokens } from "../scripts/lib/compose-agent.mjs";
 import { makeFakeClaude, registrationActions } from "./helpers/fake-claude.mjs";
 import { createTempRoot } from "./helpers/temp-root.mjs";
 
@@ -272,9 +272,13 @@ describe("install claude", () => {
   it("composes one ralph body for both harnesses (modulo frontmatter and the wake section)", async () => {
     /** @type {Record<string, string>} */
     const stripped = {};
+    const tokenMap = await loadTokenMap(ROOT);
     for (const harness of ["pi", "claude"]) {
       const { body } = await composeAgent(ROOT, "ralph", harness);
-      const wake = (await readFile(join(ROOT, "agents", "ralph", harness, "wake.md"), "utf-8")).trim();
+      // The authored section carries tokens, so expect the same substituted
+      // form the composer renders.
+      const authored = (await readFile(join(ROOT, "agents", "ralph", harness, "wake.md"), "utf-8")).trim();
+      const wake = substituteTokens(authored, harness, tokenMap);
       assert.ok(body.includes(wake), `${harness} body carries its own wake section`);
       stripped[harness] = body.replace(wake, "").trim();
     }

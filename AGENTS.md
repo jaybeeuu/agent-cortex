@@ -49,9 +49,9 @@ check parses — `major`, `minor`, `patch` or `none`. `style-versioning` owns th
 
 ## Skill Conventions
 
-- **Skills are portable, not repo documentation** — `skills/` and repo-local `.agents/skills/` carry general practice and the author's portable preferences, never this repository's configuration; anatomy, front-matter and description format, naming and grouping, the six groups, `{{PATH:...}}` document and script tokens, and file layout: `docs/skills/skill-anatomy.md`.
+- **Skills are portable, not repo documentation** — `skills/` and repo-local `.agents/skills/` carry general practice and the author's portable preferences, never this repository's configuration. Create a skill with the `write-a-skill` skill, refactor one with `refactor-skill`; the anatomy, naming, grouping and token rules: `docs/skills/skill-anatomy.md`.
 - Add a utility script to `scripts/` when an operation is deterministic and would otherwise be regenerated each time; a `skills/<group>/<name>/` directory with no `SKILL.md` is not tooling (`docs/dev-loop.md`).
-- **`report.mjs` searches the filesystem twice through recorded forks** — `locateWriter` for `scripts/lib/feedback.mjs` and `vocabularyMarkdown` for `review-defects/SKILL.md`: `docs/harness-forks.md` (_`report.mjs` filesystem searches_).
+- **`report.mjs` searches the filesystem twice through recorded forks** — rationale: `docs/harness-forks.md` (_`report.mjs` filesystem searches_).
 
 ## Agent Conventions
 

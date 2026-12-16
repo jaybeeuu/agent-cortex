@@ -24,8 +24,8 @@ it into one.
 
 ## Coarse map
 
-The cycle as the files implement it today. Nine phases; phases 5 to 9 repeat once per implementation
-task.
+The cycle as the files implement it today. Nine phases; phases 5 and 6 repeat once per implementation
+task, and phases 7 to 9 run once per feature once every implementation task closes.
 
 ```
  actor         phase                       writes
@@ -59,8 +59,9 @@ task.
                      v
                (nothing runs a retro: the cycle ends here)
 
- hand-back:  [Settle the parent] --> [Dispatch the task]
-             once per further implementation task; phases 5-9 repeat
+ hand-back:  [Run the stages] --> [Dispatch the task]
+             once per further implementation task; phases 5-6 repeat
+             phases 7-9 run once per feature, once every task has closed
 ```
 
 What each phase is implemented by:
@@ -116,8 +117,9 @@ ranking, so the next pass starts from what the last pass learned.
                      |
                      +--> back to [Rank the backlog] (the arrow above)
 
- hand-back:  [Settle the parent] --> [Dispatch the task]
-             once per further implementation task; phases 5-9 repeat
+ hand-back:  [Run the stages] --> [Dispatch the task]
+             once per further implementation task; phases 5-6 repeat
+             phases 7-9 run once per feature, once every task has closed
 ```
 
 The retro is a human phase, taken on demand once the parent closes. Its evidence is the feature

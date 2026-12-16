@@ -52,9 +52,19 @@ Capture an idea that is not implementation-ready as a `bd` bead labelled `kind:i
 
    Keep the `##` markers inside each field — `flesh-out-idea` finds and updates sections by marker. `kind:idea` marks it as an unscoped idea and `execution:hitl` keeps it out of agent-workable queries. `--acceptance` carries the promotion criteria and satisfies the required-section gate for a `task` bead, so the record lints clean. See `FORMAT.md` for the field mapping and the content each section needs.
 
-5. **Verify the record.** `bd show <id>` to confirm the fields landed, and `bd lint <id>` to confirm no section is missing. Fix anything the lint flags before reporting.
+5. **Score the bead in the same turn.** A freshly recorded idea scores at confidence `0.3`, because the strategy's own ladder puts a score with no stated evidence at `0.3`. Read the committed strategy's `## How to judge confidence` section (default `.agent-cortex/working-docs/strategy.md`, or `--file <path>`) and use its figures, never a ladder of this skill's own. Judge `reach`, `impact` and `effort` against the strategy's level tables and record the score through `score-bead`'s script:
 
-6. **Report back.** Return the bead ID, a 2–3 sentence summary of the recorded idea, and the suggested priority with its likely timing signal.
+   ```bash
+   node {{PATH:skills/workflow/score-bead/scripts/rice.mjs}} score <id> \
+     --reach <n> --impact <n> --confidence 0.3 --effort <n> \
+     --rationale "fresh idea — no stated evidence — How to judge confidence"
+   ```
+
+   Never skip the write because the figure looks weak: an unscored bead is invisible to the ranking, while a `0.3` is visible and is refined when the idea is fleshed out. If the strategy is missing or invalid, `rice.mjs` exits 1 and writes nothing: report the missing or invalid strategy, name `strategise` as the fix, and do not skip the failure silently or retry in a loop.
+
+6. **Verify the record.** `bd show <id>` to confirm the fields landed (including the `rice` metadata), and `bd lint <id>` to confirm no section is missing. Fix anything the lint flags before reporting.
+
+7. **Report back.** Return the bead ID, a 2–3 sentence summary of the recorded idea, and the suggested priority with its likely timing signal.
 
 ## Red Flags
 
@@ -64,6 +74,7 @@ Capture an idea that is not implementation-ready as a `bd` bead labelled `kind:i
 - Writing the idea into a markdown file instead of a bead — the bead is the record; a file is
   invisible to `bd` queries and dies outside the backlog.
 - Leaving a section that carries no information — record "not considered yet" rather than deleting the marker.
+- Leaving the recorded idea unscored, or skipping the write because `0.3` looks weak — an unscored bead is invisible to the ranking.
 
 ## Common Rationalizations
 
@@ -97,6 +108,7 @@ Output: `bd create "Idea: secret-scanning gate" -l kind:idea,execution:hitl -p 3
 - [ ] Idea was pressure-tested; weak points were challenged.
 - [ ] Implementation questions were asked, with at most two adaptive follow-ups.
 - [ ] A `kind:idea` + `execution:hitl` bead exists (`bd show <id>` confirms both labels).
+- [ ] The created bead carries `rice` metadata immediately, scored in the same turn with `score-bead`'s `rice.mjs` at confidence `0.3` (the strategy's no-evidence rung) — or, when the strategy is missing or invalid, `rice.mjs` exited 1 writing nothing and the report named `strategise`.
 - [ ] Description, `--design`, `--notes`, and `--acceptance` carry their `##` section markers.
 - [ ] `bd lint <id>` is clean.
 - [ ] Record contains no implementation detail beyond the recorded mechanism thoughts.

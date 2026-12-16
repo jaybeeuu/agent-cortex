@@ -31,6 +31,17 @@ A skill's name and its group both say what the skill is **about**, never when it
 - Share a prefix where it groups related skills. `style-code` and `style-tests` read as one family,
   and a skill with no siblings takes a plain subject name.
 
+The six groups own:
+
+| Group | Owns |
+|---|---|
+| `engineering/` | the coding loop, its instruments and the practice they improve |
+| `planning/` | scope, spec and decomposition |
+| `productivity/` | workflow tooling an agent reaches for by itself |
+| `review/` | auditing the work produced and the practice followed |
+| `style/` | conventions and standards for code and prose |
+| `workflow/` | orchestration and pipeline machinery |
+
 Test a name before you commit it: **does this name still describe the skill when a different stage
 calls it?** If another caller would force a rename, the name describes the caller and not the
 skill: rename it now.
@@ -76,6 +87,10 @@ other type stays in the text, so it reaches the harness as literal prose. `TOOL`
 name of the `CAPABILITY` type, so a skill that still writes it installs with the token intact and
 names no tool: rename the type to `CAPABILITY`. See `token-map.README.md` for the full authoring
 rules.
+
+A skill names a document it reads, or a bundled script it runs, with a `PATH` token wrapped the same
+way, never a repo-relative path and never a filesystem search. The token map's `docs/` and
+`scripts/lib/` entries are exactly the files an install ships.
 
 ## Required sections
 

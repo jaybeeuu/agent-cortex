@@ -66,6 +66,13 @@ anything written there is a second source of a skill that already ships in `~/.a
 pi's own `~/.pi/agent/settings.json` belongs to pi: the installer reads it to decide the plan and
 lets the `pi` CLI write it.
 
+The package's `files` whitelist must include `scripts/` because it is a runtime asset, not just
+build tooling: `bin/agent-cortex.mjs` and the installers import it, so omitting it breaks
+published installs and `migrate` while every local run stays green.
+
+A `skills/<group>/<name>/` directory with no `SKILL.md` is not tooling: both installers skip it
+silently, and `pnpm check:skills` does not flag it, because that check scans `SKILL.md` files only.
+
 A session lists its skills when it starts, by the absolute path of each `SKILL.md`. A re-stage
 replaces those files, so a session that was already open holds the paths it was given. Start a
 new session after staging instead of reading a skill that has moved.

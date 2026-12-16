@@ -6,10 +6,12 @@ This file is repository documentation only: it is not in the published `files` l
 
 A **fork** is one authored text that renders a different mechanism on each harness. The
 `token-map.json` row holds the two values; the installer substitutes the token at install time;
-nothing downstream branches on the harness. Each section below records one fork: what it is, the
-value on each harness, the authored home, and why the fork exists instead of a single mechanism.
+nothing downstream branches on the harness. Each section below records one fork, or one pair of
+related forks: what it is, the value on each harness, the authored home, and why the fork exists
+instead of a single mechanism.
 
-Three forks are documented here, all extracted from `## Agent Conventions` in `AGENTS.md`.
+Four sections are documented here: three extracted from `## Agent Conventions` in `AGENTS.md`, and
+the `report.mjs` filesystem searches from `## Skill Conventions`.
 
 ## The planner ↔ ralph peer channel
 
@@ -100,3 +102,20 @@ the model cannot call, which would leave the policy as prose it cannot act on.
 **Why the policy states no bound.** pi's watch is session-scoped with no tick limit, while
 `ScheduleWakeup` spends a scheduled instant. The shared rule is therefore only that ralph arms the
 watch at startup, and arms it again whenever a wake finds it gone.
+
+## `report.mjs` filesystem searches
+
+Both searches in `skills/review/review-report/scripts/report.mjs` are recorded forks, because an
+install puts these files at a different depth from the authored tree — pi keeps
+`skills/<group>/<name>/`, claude flattens it to `skills/<name>/`.
+
+`locateWriter` walks up from the script's own path for `scripts/lib/feedback.mjs`, which it imports
+at run time: an authored specifier is resolved by node, not by the composer, so no token can
+substitute it, and the `feedback_writer` and `feedback_writer_scalar` `paths` rows exist only to
+ship that module and `scripts/lib/yaml-scalar.mjs` — a second renderer, or a second copy of the
+shared module, is the drift they prevent.
+
+`vocabularyMarkdown` walks up for `review-defects/SKILL.md` and parses its table at run time: a
+token renders one install's path at install time, while the walk also reaches the copy
+`test/review-report.test.mjs` vendors into a temp root, and one vocabulary file serves the authored
+tree, both installs and that copy.

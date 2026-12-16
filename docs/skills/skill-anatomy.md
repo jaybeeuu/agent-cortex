@@ -40,6 +40,12 @@ never as a requirement. A name may come from a caller when that caller is the su
 the review practice itself keeps its `review-` prefix in whichever group it sits, because the review
 is what it is about and not merely the moment it runs.
 
+Two settled placement decisions follow from the subject test. `retro` belongs in
+`engineering/retro`, beside `tdd` and `implement-task`, because it improves the practice and the
+pipeline stage that fires it does not make it a review skill (the directory move is its own
+change). `scan-secrets` left `review/` for `engineering/` because the secret scan is a pre-commit
+instrument that review happens to call.
+
 ## Description format rules
 
 - Target ≤200 characters even though max is 1024.
@@ -151,7 +157,8 @@ Provide completion gates that are testable and stage-scoped.
 
 ## File layout and progressive disclosure
 
-- Target ~150 lines for `SKILL.md`.
+- Target ~150 lines for `SKILL.md`. `style-tests` deliberately sits at the top of that range rather
+  than splitting — its principles must load automatically with the skill.
 - Split long docs into purpose-named support files:
   - `EXAMPLES.md` for worked examples.
   - `FORMAT.md` for schemas/templates.

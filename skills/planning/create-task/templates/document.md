@@ -41,8 +41,9 @@ Review the changes made and compare them against the existing documentation in t
    decision or macro behaviour changed.
 6. Do not modify source code — documentation only.
 
-Commit and push the docs, and open or update the feature PR before reporting (see _Deliver
-before reporting_ in `prompts/stage-runner.md`). A dirty worktree counts as a failed stage.
+Commit and push the docs on the task branch before reporting (see _Deliver before reporting_ in
+`prompts/stage-runner.md`). Do not open a pull request; the task's integrate stage merges the task
+branch into the feature branch. A dirty worktree counts as a failed stage.
 
 End your response with a ---REPORT--- block. The `run-pipeline-stage` skill's
 `prompts/stage-runner.md` holds the authoritative REPORT contract — if this block and that
@@ -54,7 +55,7 @@ SUMMARY: <2–3 sentence summary of what was documented, or "No documentation ch
 FILES_CHANGED: <comma-separated list of docs touched, or "none">
 COMMIT: <sha of the stage commit, or "none">
 PUSHED: <yes|no>
-PR: <feature PR url>
+PR: none
 OUTCOME: <SUCCESS|BLOCKED>
 BLOCKING_ISSUES:         ← include only if OUTCOME is BLOCKED; one line per issue
 - <what blocks the stage and what would unblock it>

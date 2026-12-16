@@ -162,7 +162,7 @@ For each task (within each epic), create a bead, classify it, and expand AFK tas
 
 - [ ] All tasks created via `create-task`
 - [ ] All tasks classified (AFK or HITL)
-- [ ] AFK tasks expanded into pipeline-stage chore beads plus PR gate
+- [ ] AFK tasks expanded into pipeline-stage chore beads; each feature carries one `lifecycle:feature-pr` gate
 - [ ] Epics and features carry `execution:hitl`; no execution label aggregated from children
 - [ ] Full bead tree presented to the user
 
@@ -223,7 +223,7 @@ Deliver a handoff bead, message the running ralph session, and give the instruct
     | Bead ID | Title | Type | Classification |
     |---------|-------|------|---------------|
     | #epic   | Phase 1 | epic | HITL |
-    | #task   | Task 1 | task | AFK (4 chore beads + PR gate) |
+    | #task   | Task 1 | task | AFK (9 stage chores) |
     | #task   | Task 2 | task | HITL |
     | ...     | ...    | ...  | ... |
     ```
@@ -295,8 +295,8 @@ Full bead tree:
 | Bead ID | Title | Type | Classification |
 |---------|-------|------|---------------|
 | #epic-abc123  | Webhook Notification System — PRD | epic | HITL |
-| #task-456 | Create webhook subscription schema + API | task | AFK (4 chore beads + PR gate) |
-| #task-789 | Implement event dispatch and retry logic | task | AFK (4 chore beads + PR gate) |
+| #task-456 | Create webhook subscription schema + API | task | AFK (9 stage chores) |
+| #task-789 | Implement event dispatch and retry logic | task | AFK (9 stage chores) |
 | #task-012 | Build subscriber management UI | task | HITL (visual review) |
 ```
 
@@ -309,7 +309,7 @@ Full bead tree:
 - [ ] Epic bead created from the approved PRD body
 - [ ] Task breakdown uses vertical slices (each task covers all layers — schema, API, logic, UI if applicable, tests)
 - [ ] Task breakdown approved by the user before moving to Phase 3
-- [ ] All tasks created via `create-task` (which handles classification, pipeline expansion, and PR gate creation)
+- [ ] All tasks created via `create-task` (which handles classification, pipeline expansion, and the feature PR gate)
 - [ ] Epics and features carry `execution:hitl`; every task states its own `execution:afk`/`execution:hitl`
 - [ ] No execution label aggregated from children onto a parent
 - [ ] Full bead tree presented to the user before handoff

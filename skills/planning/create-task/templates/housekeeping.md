@@ -18,19 +18,15 @@ This stage removes worktrees, so **do not work in the bead worktree**. Run every
 repository's main checkout — the directory that holds `.agent-cortex/worktrees/` — because the
 worktree this run may remove can be your own.
 
-1. **Run the pruner once** from the main checkout, with the base the bead landed on:
+1. **Run the pruner once** from the main checkout, with no `--base`: every feature branch targets
+   the remote default branch directly and no epic branch exists.
    ```bash
    git fetch origin
-   # a feature of a multi-feature epic, when refs/remotes/origin/epic/<epic-id> resolves
-   node <ralph-scripts>/prune-worktrees.mjs --base origin/epic/<epic-id>
-   # every other bead
    node <ralph-scripts>/prune-worktrees.mjs
    ```
    `<ralph-scripts>` is the absolute path to `skills/workflow/ralph/scripts/`, resolved from wherever
-   that skill was loaded. Step 2 of the stage playbook states how the bead graph tells the two cases
-   apart. The base is the remote epic branch, never the local `epic/<epic-id>`: ralph cuts the local
-   branch once and never fast-forwards it, so it never holds the features' landed content. The second
-   line of the report is `Base: <ref>`, the ref the content test used. Read the per-worktree report it
+   that skill was loaded. The second line of the report is `Base: <ref>`, the ref the content test
+   used. Read the per-worktree report it
    prints — it lists every scanned worktree, its classification (`closed-bead`, `open-bead`,
    `orphan`, `unclassified`) and its outcome (`removed`, `kept`, `refused`). A `removed` entry also
    prints `proven: <rule> at <sha>` — the commit that proved its content landed — and a `refused`

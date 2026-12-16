@@ -1,11 +1,11 @@
 ---
 name: run-pipeline-stage
-description: Execute a single pipeline stage for a bead (code, verify, review, document, post-merge, housekeeping) via its playbook and read-only routing, reporting the outcome in a fixed REPORT shape. Use when you want to "work through beads inline", "pick up a specific stage bead", or run one stage "without the full ralph orchestrator".
+description: Execute a single pipeline stage for a bead (code, verify, review, document, integrate, post-merge, housekeeping) via its playbook and read-only routing, reporting the outcome in a fixed REPORT shape. Use when you want to "work through beads inline", "pick up a specific stage bead", or run one stage "without the full ralph orchestrator".
 ---
 
 # Run Pipeline Stage
 
-Stage beads (`stage:code`, `stage:verify`, `stage:review`, `stage:document`, `stage:post-merge`, `stage:housekeeping`, `stage:fix`) come from the pipeline definition in `skills/planning/create-task/pipeline.json`. This skill executes one stage and owns that bead's lifecycle: the runner that does the work appends its own notes, closes its own leaf execution bead on **both** outcomes, and builds its own remediation children when the stage fails. `housekeeping` and `post-merge` are the exceptions: `housekeeping` never closes its bead over a worktree the pruner did not remove, `post-merge` leaves its bead open when the merge's CI run failed or the check was inconclusive, and neither builds remediation children. The orchestrator dispatches and routes — it never edits or closes a leaf bead.
+Stage beads (`stage:code`, `stage:verify`, the review lenses, `stage:document`, `stage:integrate`, `stage:post-merge`, `stage:housekeeping`, `stage:fix`) come from the pipeline definition in `skills/planning/create-task/pipeline.json`. Each implementation task owns the chain ending at `integrate`; `post-merge` and `housekeeping` are feature-level chores owned by the feature bead, not per-task children. This skill executes one stage and owns that bead's lifecycle: the runner that does the work appends its own notes, closes its own leaf execution bead on **both** outcomes, and builds its own remediation children when the stage fails. `housekeeping` and `post-merge` are the exceptions: `housekeeping` never closes its bead over a worktree the pruner did not remove, `post-merge` leaves its bead open when the merge's CI run failed or the check was inconclusive, and neither builds remediation children. The orchestrator dispatches and routes — it never edits or closes a leaf bead.
 
 ## When to use
 
@@ -25,7 +25,7 @@ Stage beads (`stage:code`, `stage:verify`, `stage:review`, `stage:document`, `st
 | Actor | Owns |
 |---|---|
 | Stage runner (worker) | Trail entries through `scripts/trail-entry.mjs`, closing its leaf bead on both outcomes (`housekeeping` and `post-merge` excepted: each may leave its bead open), remediation children, the REPORT |
-| Orchestrator (ralph or you) | Claim, dispatch, forward routing, the read-only cap backstop, the PR gate |
+| Orchestrator (ralph or you) | Claim, dispatch, forward routing, the read-only cap backstop, the feature-level PR |
 
 A leaf bead is the worker's record of what happened. The orchestrator reads it; it does not write it.
 
@@ -43,7 +43,7 @@ bd tag <id> stage:<stage>
 ```
 
 7. Dispatch one subagent per stage with the composed prompt — spawn it with {{CAPABILITY:task}}. The prompt already ends with the REPORT contract; never compose one without it. A session with no subagent tool cannot dispatch: stop and say so rather than substituting a backgrounded CLI run, which has no completion signal.
-8. Verify the delivery against the worktree — `node scripts/lib/verify-worker-tree.mjs --worktree <abs-worktree> --base <base>` exits 0 only for a clean tree with a commit ahead of base. A worker whose REPORT claims `OUTCOME: SUCCESS` over a dirty tree has not delivered; re-dispatch it instead of advancing. `post-merge` and `housekeeping` change no files and deliver no commit, so skip this check for those two stages.
+8. Verify the delivery against the worktree — `node scripts/lib/verify-worker-tree.mjs --worktree <abs-worktree> --base <base>` exits 0 only for a clean tree with a commit ahead of base. A worker whose REPORT claims `OUTCOME: SUCCESS` over a dirty tree has not delivered; re-dispatch it instead of advancing. `post-merge`, `housekeeping` and `integrate` change no files and deliver no commit, so skip this check for those three stages.
 9. On the REPORT: route forward per _Routing_ below. Do **not** close the leaf bead — the worker closed it before reporting.
 
 Each step leaves observable state — a claimed bead, a `stage:` tag, worker notes and a closed bead, a verified commit, and a REPORT that drives the next action.
@@ -54,13 +54,15 @@ The worker built anything this stage needed; routing picks up whatever `bd ready
 
 | Stage complete | Condition | Next action |
 | `code` | `OUTCOME: SUCCESS` | Dispatch the ready `stage:verify` chore |
-| `verify` | `OUTCOME: SUCCESS` | Dispatch the ready `stage:review` chore |
-| `review` | `OUTCOME: SUCCESS` | Dispatch the ready `stage:document` chore |
+| `verify` | `OUTCOME: SUCCESS` | Dispatch the ready review lens chores: `stage:review-behaviour`, `stage:review-quality`, `stage:review-tests`, `stage:review-security` |
+| `review-behaviour` / `review-quality` / `review-tests` / `review-security` | `OUTCOME: SUCCESS` | Closing the last lens unblocks the ready `stage:review-coordinator` chore; dispatch it |
+| `review-coordinator` | `OUTCOME: SUCCESS` | Dispatch the ready `stage:document` chore |
 | `fix` | `OUTCOME: SUCCESS` | Dispatch the ready re-run chore that was blocked on the fix |
-| `document` | `OUTCOME: SUCCESS` | Update the HITL gate bead — the worker already opened/updated the feature PR and proved it current with its base |
+| `document` | `OUTCOME: SUCCESS` | Dispatch the ready `stage:integrate` chore |
+| `integrate` | `OUTCOME: SUCCESS` | Create nothing — the worker merged the task branch into the feature branch and closed the task; ralph opens the single feature PR when every implementation task under the feature is closed |
 | `post-merge` | `OUTCOME: SUCCESS` | Create nothing — the merge commit's CI run is green; the closed chore is the record |
 | `housekeeping` | `OUTCOME: SUCCESS` | Create nothing — this is the last stage; its closed chore ends the pipeline |
-| `code` / `verify` / `review` / `fix` / `document` | `OUTCOME: BLOCKED` | Create nothing — the worker built `stage:fix` + a fresh instance of its own stage; dispatch the ready fix chore |
+| `code` / `verify` / the review stages / `fix` / `document` / `integrate` | `OUTCOME: BLOCKED` | Create nothing — the worker built `stage:fix` + a fresh instance of its own stage; dispatch the ready fix chore |
 | `post-merge` | `OUTCOME: BLOCKED` | Create nothing — the worker left its chore **open** and the check filed one P1 escalation bead; report the escalation id and the run URL, and do not re-dispatch |
 | `housekeeping` | `OUTCOME: BLOCKED` | Create nothing — the worker left its chore **open**; hand the surviving worktrees to a human. Do not re-dispatch it automatically |
 | any | parent status `blocked` | Nothing — the worker or the cap backstop blocked it; record it for shutdown |
@@ -79,8 +81,9 @@ On `OUTCOME: BLOCKED` the worker creates its own chain — a `stage:fix` chore c
 |---|---|
 | `code` | `stage:fix` → fresh `stage:code` |
 | `verify` | `stage:fix` → fresh `stage:verify` |
-| `review` | `stage:fix` → fresh `stage:review` |
+| any review stage | `stage:fix` → fresh instance of that same review stage |
 | `document` | `stage:fix` → fresh `stage:document` |
+| `integrate` | `stage:fix` → fresh `stage:integrate` |
 | `fix` | `stage:fix` → fresh `stage:fix` |
 | `housekeeping` | none — the worker leaves its chore open, reports `BLOCKED`, and hands the surviving worktrees to a human. No `stage:fix` and no fresh `stage:housekeeping`, because the stage repairs no files and sits last in the chain |
 | `post-merge` | none — the worker leaves its chore open, reports `BLOCKED`, and names the escalation bead the check filed. No `stage:fix` and no fresh `stage:post-merge`, because no fix round repairs a commit that already merged |
@@ -131,7 +134,7 @@ Every stage-runner prompt ends with the literal REPORT instruction (see `prompts
 ```
 ---REPORT---
 BEAD_ID: <id>
-STAGE_COMPLETED: <code|verify|review|document|post-merge|housekeeping|fix>
+STAGE_COMPLETED: <code|verify|review|document|integrate|post-merge|housekeeping|fix>
 SUMMARY: <2-3 sentence summary of what was done>
 FILES_CHANGED: <comma-separated list, or "none">
 COMMIT: <sha of the stage commit, or "none">
@@ -168,7 +171,7 @@ stage: the commit is the evidence, the report is the claim.
 
 ## See Also
 
-- [REFERENCE.md](REFERENCE.md) — parent settlement: who closes a parent feature bead, which labels count as a merge, and the four verdicts of `close-settled-parent.mjs`.
+- [REFERENCE.md](REFERENCE.md) — parent settlement: who closes a settled parent bead, which labels count as settlement evidence, and the four verdicts of `close-settled-parent.mjs`.
 - [create-task](../../planning/create-task/SKILL.md) — owns `pipeline.json`: stages, `maxFixRounds`, and the stage templates.
 - [bd-tool](../../productivity/bd-tool/SKILL.md) — bead mechanics beyond the commands used here.
 - [ralph](../ralph/SKILL.md) — runs many stage beads concurrently and consumes this skill's trail and REPORT contracts.
@@ -178,7 +181,7 @@ Each playbook delegates to a stage skill: `tdd`/`style-code`/`style-tests` (code
 ## Examples
 
 - Input: a `stage:verify` runner reporting `OUTCOME: BLOCKED` with two failing tests → Output: a `Fix (round 1)` chore plus a fresh `Verify (re-run 1)` chore blocked on it, `review` re-blocked behind the fresh verify, verify's own bead closed, and one `---REPORT---` block.
-- Input: a `stage:document` runner reporting `OUTCOME: SUCCESS` → Output: document's bead already closed by the runner; the worker opened or updated the feature PR, rebased it onto its base if behind, and reported the post-rebase `mergeStateStatus` and head SHA; the orchestrator updates the HITL gate bead.
+- Input: a `stage:document` runner reporting `OUTCOME: SUCCESS` → Output: document's bead already closed by the runner, pushed on the task branch with `PR: none`; the orchestrator dispatches the ready `stage:integrate` chore.
 
 ## Philosophy / rationale
 

@@ -1,20 +1,26 @@
 # Parent Settlement
 
-`close-settled-parent.mjs` closes a parent feature bead. The `post-merge` and `housekeeping`
-playbooks call it, and it is the only writer that closes a parent. It decides from the bead graph
-alone, so two runs form one ledger, and a finished chain always ends `closed`.
+`close-settled-parent.mjs` closes a settled parent bead — an implementation task or a feature.
+The `integrate`, `post-merge` and `housekeeping` playbooks call it, and it is the only writer that
+closes a parent. It decides from the bead graph alone, so two runs form one ledger, and a finished
+chain always ends `closed`.
 
-This file records why the parent has no other owner, which labels count as a merge, and what each
-verdict means.
+This file records why the parent has no other owner, which labels count as settlement evidence, and
+what each verdict means.
 
 ## Who closes the parent
 
-A parent bead holds stage chores as children: `code` → `verify` → `review` → `document`, then the
-HITL gate (`lifecycle:feature-pr`), then `post-merge` and `housekeeping`.
+There are two settled-parent shapes. An **implementation task** holds its stage chores as children:
+`code` → `verify` → the review lenses → `document` → `integrate`, and it closes when every stage
+chore is closed and the closed `integrate` chore carries `stage:integrate`. A **feature** holds its
+implementation tasks, planning bead, and the three feature-level chores as children: the HITL gate
+(`lifecycle:feature-pr`), the feature `post-merge` check (`lifecycle:post-merge`), and the feature
+`housekeeping` chore (`lifecycle:housekeeping`). It closes when every child is closed and the closed
+gate or feature post-merge chore records the merge.
 
-The stage that finishes the code cannot close the parent. At `document`, the gate and both later
-chores are still open, so `bd close <parent-id>` refuses with `N open child issue(s)`. The gate is
-the separate child it is because a human merges the PR.
+The stage that finishes the code cannot close the task. At `document`, the `integrate` chore is
+still open, so `bd close <parent-id>` refuses with `N open child issue(s)`. The gate is a child of
+the feature because a human merges the feature PR.
 
 The orchestrator (`ralph`) must not close it either. Ralph routes: it claims, dispatches and reads
 reports. A close asserts that the work is finished and merged, which is a decision about completion,
@@ -22,7 +28,8 @@ not a dispatch. Ralph holds the job list in memory, so a close it wrote on a par
 fact it did not check. The ownership split in `SKILL.md` already forbids the orchestrator from
 writing a leaf bead, and a parent close is the same write one level up.
 
-So the last two stages own the close, because both run after the human closes the gate. They share
+So `integrate` closes the implementation task once its stage chores are all closed, and the last
+two stages own the feature close because both run after the human closes the gate. All three share
 one deterministic script instead of each judging the graph, so the verdict is the same whichever
 stage runs last and no run depends on a model's opinion.
 
@@ -37,9 +44,10 @@ labels:
 
 | Label | Set by | What the closed child records |
 | --- | --- | --- |
-| `lifecycle:feature-pr` | `create-task`, closed by a human | a human merged the feature PR |
-| `lifecycle:post-merge` | the `post-merge` stage in `pipeline.json` | the merge commit's CI run passed |
-| `stage:post-merge` | the stage tag `trail-entry.mjs` uses | the same chore in a chain built by hand |
+| `lifecycle:feature-pr` | `create-chores`, closed by a human | a human merged the feature PR |
+| `lifecycle:post-merge` | the feature `post-merge` stage in `pipeline.json` | the merge commit's CI run passed |
+| `stage:post-merge` | the stage tag `trail-entry.mjs` uses | the same feature chore in a chain built by hand |
+| `stage:integrate` | the `integrate` stage on task children | the task branch was rebased onto and merged into the feature branch |
 
 Only a **closed** child contributes evidence. An open gate records an unmerged PR, so it counts for
 nothing, and a label on a parent counts for nothing: the script reads children only.
@@ -53,7 +61,7 @@ nothing, and a label on a parent counts for nothing: the script reads children o
 | `skipped: no merge evidence — <id> (…)` | every child is closed, none records a merge | open | 0 |
 | `skipped: already closed — <id> (nothing to do)` | a previous run closed it | `closed`, unchanged | 0 |
 
-A quiet run is a success, and every verdict except an error exits `0`. The two stages call the
+A quiet run is a success, and every verdict except an error exits `0`. Each closing stage calls the
 script on every run, so a `skipped` line is the normal answer for most calls and nothing to escalate.
 Exit `1` means a `bd` read or write failed. Exit `2` means the arguments were wrong. Report either
 one, and never close the parent by hand to make the report look finished.
@@ -64,7 +72,8 @@ the parent's trail *before* it closes, so the trail names the writer, the time a
 ## Why `skipped: no merge evidence` keeps the parent open
 
 A closed bead asserts that its work is done. For a feature parent, done means merged, and the only
-record of a merge is a label a human or the post-merge check wrote on a child.
+record of a merge is a label a human or the post-merge check wrote on a child. For an implementation
+task, done means integrated, and the record is `stage:integrate` on the closed integrate chore.
 
 A parent whose children were all closed by hand — a chain abandoned mid-run, a feature folded into
 another change, a chore closed to tidy the board — carries no such label. Closing it would assert a

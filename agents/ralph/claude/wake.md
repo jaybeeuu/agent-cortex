@@ -8,7 +8,7 @@ RALPH HAS ONLY ONE WAY TO SPAWN SUBAGENTS: call the **`Task`** tool (not bash, n
 
 **`Task`** — Spawn a background sub-agent and return a task ID immediately.
 - `prompt` (string, required): Full task prompt for the sub-agent.
-- `cwd` (string, optional): Working directory for the sub-agent (default: current project root). Always set this to the feature worktree path when running stage chores.
+- `cwd` (string, optional): Working directory for the sub-agent (default: current project root). Set it to the worktree the dispatch belongs to: the task worktree (`.agent-cortex/worktrees/<task-id>`, branch `task/<task-id>`) for a task stage chore, the feature worktree for decomposition, and the main checkout for feature-level post-merge or housekeeping.
 - `model`, `subagent_type` (optional): Overrides for the worker; the Implementer and Reviewer workers keep the default (full reasoning), the Fix worker uses `model: haiku`.
 
 The response is a plain task ID string. Store it in memory — you need it to track the worker against its parent bead. Use `TaskList`/`TaskGet` to see which workers are still running and `TaskStop` to cancel one.
@@ -17,7 +17,7 @@ Rules:
 - NEVER use `bash` to spawn subagents (no `claude`, no `tsx`, no `node` scripts).
 - NEVER try to run subagent work inline yourself — you only orchestrate.
 - ALWAYS use `Task` for every subagent interaction; track running workers with `TaskList`/`TaskGet`.
-- ALWAYS set `cwd` to the feature worktree path when running stage chores.
+- ALWAYS set `cwd` to the worktree the dispatch belongs to: the task worktree (`.agent-cortex/worktrees/<task-id>`, branch `task/<task-id>`) for a task stage chore, the feature worktree for decomposition, and the main checkout for feature-level post-merge or housekeeping.
 - ALWAYS keep the task ID in memory to correlate a completion with its parent bead.
 
 ### Completion arrival

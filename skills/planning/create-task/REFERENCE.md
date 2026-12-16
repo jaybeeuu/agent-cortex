@@ -14,9 +14,9 @@ node <skill-scripts>/create-chores.mjs --parent <bead-id> [--priority <0-4>]
 
   stderr states once which path ran. A pour that cannot finish hands over to the per-stage path, so a missing or unusable formula never fails an expansion.
 - `agent-cortex install pi` / `install claude` copy the formula to `<project>/.beads/formulas/pipeline.formula.json` (the filename is the formula id) and say in their output that the copy is an untracked file. A project with no `.beads/` is reported and the install continues.
-- Prints a JSON object mapping each stage ID to its chore bead ID, plus `featurePrReview` for the PR gate.
+- Prints a JSON object mapping each task stage ID to its chore bead ID. When the expanded task's parent is a `feature` bead, it also includes `featurePrReview`, `post-merge`, and `housekeeping` for the feature-level chores; a standalone task has only its stage keys.
 - Expands a bead that already exists — it never creates a parent.
-- **Idempotent**: it reads that parent's children once (`bd children <parent-id> --json`) and adopts an existing child by its role label — `stage:<id>` for a stage chore, `lifecycle:feature-pr` for the gate — creating only what is missing. Deps that are already wired are skipped. A re-run on an expanded bead creates nothing and prints the same mapping, so re-running after a failed expansion is the recovery path. Convergence is not inherited from the pour — a second pour duplicates the whole tree silently — so a stage chore's existence is what suppresses the pour, not the parent's pour record.
+- **Idempotent**: it reads the task's children (`bd children <task-id> --json`) and adopts an existing child by its `stage:<id>` label. When the task belongs to a feature it also reads the feature's children and adopts `lifecycle:feature-pr`, `lifecycle:post-merge`, and `lifecycle:housekeeping`, creating only what is missing. Deps that are already wired are skipped. A re-run on an expanded task creates nothing and prints the same mapping, so re-running after a failed expansion is the recovery path. Convergence is not inherited from the pour — a second pour duplicates the whole tree silently — so a stage chore's existence is what suppresses the pour, not the parent's pour record.
 - Adoption ignores bead status and reads only labels: a chore a later stage already closed is still adopted and reprinted in the mapping, which keeps a re-run convergent instead of creating a duplicate. When a role label appears twice under one parent the first-listed child wins. Adoption is scoped to that parent's children and keyed on labels, never titles, so a stray chore from another bead is never adopted.
 
 **One chore per stage, even on partial failure.** A pour that fails is rolled back as far as bd
@@ -33,29 +33,42 @@ cover it, and this route deliberately does not do one.
 
 ## Stage chore beads
 
-One per stage in `pipeline.json` (currently `code`, `verify`, `review`, `document`, `post-merge`, `housekeeping`):
+One per task stage in `pipeline.json` (currently `code`, `verify`, `review-behaviour`, `review-quality`, `review-tests`, `review-security`, `review-coordinator`, `document`, `integrate`):
 
 - **Type**: `chore`
 - **Title**: `[<parent-id>] <stage title>` (e.g. `[abc-123] Code`)
 - **Description**: the stage's `description` text, carried verbatim. Expansion stores it and does nothing else with it: it never substitutes the `<ralph-scripts>` placeholder and never runs the backticked `node …` command inside it. Treat a description as text for the stage worker to read, never as something expansion acts on.
-- **Labels**: `stage:<id>` (e.g. `stage:code`, `stage:verify`), plus any `labels` the stage declares — `post-merge` adds `lifecycle:post-merge`, `housekeeping` adds `lifecycle:housekeeping`
-- **Dependencies**: `parent-child` to the parent bead; `blocks` between stages per each stage's `dependsOn` (the script requires `dependsOn` targets to appear earlier in `pipeline.json`)
+- **Labels**: `stage:<id>` (e.g. `stage:code`, `stage:verify`, `stage:integrate`)
+- **Dependencies**: `parent-child` to the implementation task bead; `blocks` between stages per each stage's `dependsOn` (the script requires `dependsOn` targets to appear earlier in `pipeline.json`)
 
-**A stage may wait on the gate instead of a stage.** The reserved `dependsOn` target
-`featurePrReview` means "blocked behind the PR gate bead". The gate is not a stage — it is created
-after them — so the script wires those stages to it in a second pass, once the gate exists. Both
-`post-merge` and `housekeeping` use it: each chore must not become ready until a human has merged
-the PR and closed the gate, and the `blocks` edge keeps it out of `bd ready` while the feature is in
-flight. The gate itself still waits on the last stage that does not wait on the gate (`document`).
+A task has **no** PR gate, post-merge, or housekeeping chore, and its `document` chore is followed by
+`integrate` rather than a human gate. The `integrate` chore rebases `task/<task-id>` onto
+`feature/<feature-id>`, merges it, and closes the task through `close-settled-parent.mjs`.
 
-## PR gate bead (`featurePrReview`)
+## Feature-level chores
 
-- **Type**: `task`
-- **Title**: `[<parent-id>] PR Review and Merge`
-- **Labels**: `execution:hitl`, `lifecycle:feature-pr` — exactly one `execution` label. The gate declares its own labels, so the script passes `--no-inherit-labels` and it never picks up the parent's `execution:afk`. Stage chores do **not** opt out; they keep inheriting `execution:afk` from the parent.
-- **Parent contract**: the parent must carry `execution:afk`. Stage chores inherit the parent's labels, so a parent labelled `execution:hitl` (or unlabelled) produces a chore tree that no executor routes. The script does not classify — it only checks that it was given a parent ID.
-- **Dependencies**: `parent-child` to the parent bead; `blocks` on the final document stage chore (`document`, falling back to the last stage in `pipeline.json`).
-- **Purpose**: human review of the agent PR (agent branch → feature branch) before the feature closes.
+When the expanded task's parent is a `feature` bead, the same script invocation ensures exactly
+three feature-level children under the feature, idempotently:
+
+- **Gate (`featurePrReview`)** — type `task`, title `[<feature-id>] PR Review and Merge`, labels
+  `execution:hitl,lifecycle:feature-pr`, created with `--no-inherit-labels` so it carries exactly
+  one execution label. It depends (`blocks`) on **every implementation task under the feature**, so
+  it unblocks only once every one of them is closed.
+- **Post-merge check (`post-merge`)** — type `chore`, title `[<feature-id>] Post-merge check`,
+  labels `execution:afk,stage:post-merge,lifecycle:post-merge`, blocked on the gate.
+- **Housekeeping (`housekeeping`)** — type `chore`, title `[<feature-id>] Housekeeping`, labels
+  `execution:afk,stage:housekeeping,lifecycle:housekeeping`, blocked on the gate.
+
+The two settlement chores pass `--no-inherit-labels` and state `execution:afk` themselves, because
+the feature bead is human-owned. Expanding a later task under the same feature adopts the existing
+three by their lifecycle labels and adds the new task to the gate's blocking set, so nothing is
+duplicated.
+
+- **Parent contract**: the task being expanded must carry `execution:afk`. Stage chores inherit the
+  task's labels, so a task labelled `execution:hitl` (or unlabelled) produces a chore tree that no
+  executor routes. The script does not classify — it only checks the task's parent shape.
+- **Purpose**: human review of the one feature PR (`feature/<feature-id>` → the default branch) once
+  every implementation task under the feature is closed.
 
 ## Hierarchy
 
@@ -67,11 +80,14 @@ workstream, from container down to stage chore:
 | Feature | `feature` | `execution:hitl` | `create-task` step 5 | — |
 | Planning bead ("Plan: <feature title>") | `task` | `execution:hitl` | `create-task` step 6 | `--parent <feature>` |
 | Impl task (one per deliverable) | `task` | `execution:afk` | `create-task` step 6 | `--parent <feature>` |
-| Stage chore | `chore` | inherited `execution:afk` | `create-chores.mjs` | `--parent <impl-task>` |
-| PR gate | `task` | `execution:hitl` | `create-chores.mjs` | `--parent <impl-task>`, `--no-inherit-labels` |
+| Task stage chore (ends at `integrate`) | `chore` | inherited `execution:afk` | `create-chores.mjs` | `--parent <impl-task>` |
+| Feature PR gate | `task` | `execution:hitl` | `create-chores.mjs` | `--parent <feature>`, `--no-inherit-labels` |
+| Feature post-merge / housekeeping | `chore` | `execution:afk` | `create-chores.mjs` | `--parent <feature>`, `--no-inherit-labels` |
 
-Stage chores come from running `create-chores.mjs` once per impl task (`--parent <impl-task>`),
-never against the feature itself — its parent must carry `execution:afk`.
+Task stage chores come from running `create-chores.mjs` once per impl task
+(`--parent <impl-task>`), never against the feature itself — its parent must carry
+`execution:afk`. The feature-level gate and settlement chores are created by that same
+run under the feature bead, once per feature.
 
 Every impl task depends on the planning bead (`bd dep add <impl-task> <planning-bead>`), so
 `bd ready` withholds them until planning closes. Nothing aggregates a child's execution class
@@ -136,23 +152,27 @@ a defect, not thoroughness.
 
 ## Current pipeline stages
 
+Task stages (per implementation task):
+
 | id | title | dependsOn |
 |---|---|---|
 | code | Code | — |
 | verify | Verify | code |
-| review | Review | verify |
-| document | Document | review |
-| post-merge | Post-merge check | `featurePrReview` — the PR gate bead, not a stage |
-| housekeeping | Housekeeping | `featurePrReview` — the PR gate bead, not a stage |
+| review-behaviour | Review behaviour | verify |
+| review-quality | Review quality | verify |
+| review-tests | Review tests | verify |
+| review-security | Review security | verify |
+| review-coordinator | Review coordinator | the four review lenses |
+| document | Document | review-coordinator |
+| integrate | Integrate | document |
 
-`maxFixRounds: 4` — the maximum fix-retry rounds allowed for a stage's verify loop before the PR gate. Adjust stages only in `pipeline.json`; the script and templates follow it.
+Feature-level chores (per feature, under the feature bead): the `featurePrReview` gate blocked by
+every implementation task under the feature, and `post-merge` and `housekeeping` blocked on that
+gate. The two settlement chores become ready together when a human closes the gate; neither waits
+on the other, so an inconclusive post-merge check cannot strand worktree reclamation.
 
-`post-merge` and `housekeeping` both wait on the gate and on nothing else: they become ready
-together when a human closes it. Neither waits on the other. Chaining housekeeping behind
-`post-merge` was rejected because a post-merge check that stays open — an inconclusive run nobody
-resolves — would then strand the worktree reclamation housekeeping exists to do. Putting
-`post-merge` after `housekeeping` was rejected too: it would make the pruner a dependency of a
-check that reads GitHub state, which no worktree removal can affect.
+`maxFixRounds: 4` — the maximum fix-retry rounds allowed for a stage's verify loop before the
+pipeline settles. Adjust stages only in `pipeline.json`; the script and templates follow it.
 
 ## Stage templates
 

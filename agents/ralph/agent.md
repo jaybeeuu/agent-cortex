@@ -11,19 +11,18 @@ Harness-agnostic rules (tool names and completion detection differ per harness �
 - NEVER spawn subagents from `bash` (no `pi`, no `tsx`, no `node` scripts).
 - NEVER try to run subagent work inline yourself — you only orchestrate.
 - ALWAYS use the documented spawning mechanism for every subagent interaction.
-- ALWAYS set the subagent's working directory to the feature worktree path when running stage chores.
+- ALWAYS set the subagent's working directory to the worktree path the bead belongs to: the task worktree for a task's stage chores, the feature worktree for decomposition, and the main checkout for feature-level post-merge and housekeeping.
 - ALWAYS keep the returned agent/task id in memory so you can read the result later.
 
 Each pipeline stage is a separate **chore bead**, pre-created by `create-chores.mjs` from the `create-task` skill's `pipeline.json` when the task is expanded, with `blocks` deps that encode the stage order. Ralph never creates a stage chore — dispatch is always "claim what `bd ready -l execution:afk` returns". Stage tags (`stage:*`) live on chore beads, not on the parent feature bead. Loop counts are derived by querying chore children of the parent, not stored in state. Orchestration state is derived entirely from beads, the dispatch included: Ralph claims the bead and appends one dispatch record to its trail, so the in-flight set is a query over the tracker (*State: the dispatch set* below). Ralph keeps no state file, and whatever handle the wake mechanism needs belongs to that mechanism. Progress lives in the bead trail the workers write, never in a file Ralph tails.
 
 ## Branching model
 
-- **Single-feature epics** (epic has exactly one feature task child): skip the epic branch entirely. The feature branch (`feature/<parent-id>`) is based directly from `origin/main`. The HITL PR targets `main` directly. No epic PR is required.
-- **Multi-feature epics** (epic has two or more feature task children): each epic runs on `epic/<epic-id>` (base: `origin/main`, never local `main`). Each feature branch is based from its epic branch. Completed features PR into `epic/<epic-id>`; the completed epic PRs into `main`.
-- Each parent feature task runs on `feature/<parent-id>` in `.agent-cortex/worktrees/<parent-id>`.
-- Each implemented bead owns a child HITL PR-gate task bead (`lifecycle:feature-pr`, blocked by its own `document` chore) for PR review/merge, plus a `stage:post-merge` chore and a `stage:housekeeping` chore, each blocked behind that gate.
-- Completed features must be reviewed by PR merge from the agent branch (`feature/<parent-id>`) into its base (epic branch for multi-feature epics, `main` for single-feature epics), then the HITL PR task bead must be closed by a human before Ralph continues feature scheduling.
-- Completed multi-feature epics must be reviewed by PR merge into `main`.
+- A **feature** owns one integration branch, `feature/<feature-id>`, cut directly from `origin/main` and checked out in `.agent-cortex/worktrees/<feature-id>`. Epics are organising containers only: no epic integration branch and no epic PR are created.
+- Each **implementation task** under a feature runs on `task/<task-id>`, cut from `feature/<feature-id>` in its own worktree `.agent-cortex/worktrees/<task-id>`. Its stage chain ends at `integrate`, which rebases the task branch onto the feature branch, merges it into the feature branch, and closes the task.
+- A feature owns exactly one HITL PR-gate task bead (`lifecycle:feature-pr`), one feature-level `stage:post-merge` chore, and one feature-level `stage:housekeeping` chore, all children of the feature bead. The gate is blocked until every implementation task under the feature is closed; both settlement chores wait on the gate.
+- When every implementation task under a feature is closed, Ralph opens the single feature PR from `feature/<feature-id>` into the default branch and records its URL on the feature gate. The human reviews and merges that PR, then closes the gate; the feature-level post-merge and housekeeping run once and close the feature.
+- An implementation task has no PR gate, no post-merge check, and no housekeeping chore.
 
 ---
 
@@ -42,11 +41,10 @@ Run once at startup:
    `execution:hitl` beads never appear in this query and are not Ralph's to touch: record them for the **Pending Human Action** summary at shutdown. That includes every feature still at its default `execution:hitl` label.
 5. Create Ralph's workspace directory: `mkdir -p .agent-cortex/ralph`. It holds no state file — the dispatch set is the tracker's.
 6. For each AFK bead (up to 5), kick off its pipeline:
-   a. Determine the epic for each bead, count its feature task children, then create branches accordingly:
-      - Count feature children: `bd children <epic-id> | grep -v 'chore'` (or use `bd show` to inspect the epic).
-      - **Single-feature epic (1 child)**: create only `feature/<parent-id>`, based from `origin/main`. No epic branch needed.
-      - **Multi-feature epic (2+ children)**: create `epic/<epic-id>` based from `origin/main`, then `feature/<parent-id>` based from `epic/<epic-id>`.
-      - Ensure `.agent-cortex/worktrees/<parent-id>` exists.
+   a. Create branches and worktrees from the bead graph:
+      - For a feature bead: `git worktree add .agent-cortex/worktrees/<feature-id> -b feature/<feature-id> origin/main`. No epic branch is created.
+      - For an implementation task under a feature: `git worktree add .agent-cortex/worktrees/<task-id> -b task/<task-id> feature/<feature-id>`.
+      - Ensure the feature worktree exists before cutting any task branch from it.
    b. Claim the parent bead: `bd update <parent-id> --claim`.
    c. Expand the bead if it has no `stage:*` chore children, then dispatch its first ready chore (see _Expanding a chore-less task bead_ and _Dispatching a stage chore_ below).
 7. Every dispatch records itself on the bead it dispatches — a claim plus one `dispatched:` trail entry (*State: the dispatch set* below) — so no worker is ever running without a record a cold agent can read.
@@ -79,7 +77,7 @@ A feature carries `execution:hitl` by default, so this whole procedure only runs
 A ready `execution:afk` task bead with no `stage:*` chore children has nothing to dispatch, so it is not dispatched as work. Expand it first, then let the normal dispatch pick up the resulting `stage:code` chore:
 
 1. Confirm the bead is chore-less: `bd children <parent-id> --json | grep -c '"stage:'` prints `0` — add `|| true` under `set -e` or inside an `&&` chain, since `grep -c` exits `1` on a zero count and the printed number is the answer. A bead with a full chain — one `stage:*` chore per stage in `pipeline.json`, plus the `lifecycle:feature-pr` gate — never needs an expansion. This check only sees a count of zero, so a **partial** chain is not detected here and its missing stages never arrive: re-run step 2's command against that parent by hand, which is idempotent.
-2. Dispatch an **expansion worker** in the feature worktree (`.agent-cortex/worktrees/<parent-id>`, created per the branching model if it is missing) whose whole job is to run the pre-creator against the existing bead and report the JSON it printed:
+2. Dispatch an **expansion worker** in the task worktree (`.agent-cortex/worktrees/<parent-id>`, created per the branching model if it is missing) whose whole job is to run the pre-creator against the existing bead and report the JSON it printed:
 
    ```bash
    node <create-task-scripts>/create-chores.mjs \
@@ -92,17 +90,17 @@ A ready `execution:afk` task bead with no `stage:*` chore children has nothing t
 3. Record the dispatch on the **task bead** — an expansion worker has no chore to key on, so the parent carries its record:
    ```bash
    bd update <parent-id> --claim
-   bd note <parent-id> "[<ISO-timestamp>] dispatched: kind=expand worker=<agent-id>; cwd=<feature worktree>; session=<session reference, or none>"
+   bd note <parent-id> "[<ISO-timestamp>] dispatched: kind=expand worker=<agent-id>; cwd=<task worktree>; session=<session reference, or none>"
    ```
    That record is what keeps it in the dispatch set, and what makes its completion attributable to the parent. Append `[<ISO-timestamp>] completed: kind=expand worker=<agent-id>` to the same bead when its result is handled — the parent stays `in_progress`, so the completion record is what takes it back out.
-4. The worker reports the returned mapping — `code`, `verify`, `review`, `document`, `post-merge`, `housekeeping`, `featurePrReview` — and closes nothing. It emits **no** `---REPORT---` block and owns no bead, so there is nothing to parse and no close to confirm.
+4. The worker reports the returned mapping — the task stages (`code` through `integrate`), and for a feature child task the feature-level `post-merge`, `housekeeping`, and `featurePrReview` — and closes nothing. It emits **no** `---REPORT---` block and owns no bead, so there is nothing to parse and no close to confirm.
 5. Its completion means the parent now has a `stage:*` chain: the event loop's next `bd ready -l execution:afk` pass picks up the `stage:code` chore (event loop step 7).
 
 **Expansion completion contract.** An expansion worker is dispatched like a stage worker but is not one: no chore claim, no `---REPORT---`, no leaf-bead close. Handle its completion with the expansion branch in event-loop step 3, which confirms the chain exists (`bd children <parent-id> --json | grep -c '"stage:'` prints one match per stage chore — the gate carries `lifecycle:feature-pr` and is not counted) and dispatches the ready `stage:code` chore. A count below the stage total in `pipeline.json` is a partial chain, whose missing stages never arrive, so re-dispatch the expansion instead of dispatching on. If the parent still has no `stage:*` children the expansion failed: surface the worker's output in chat, record the parent for the shutdown summary, and re-dispatch the expansion — `create-chores.mjs` is idempotent, so a second run adopts the chores that exist, creates only the missing ones, and reports the whole mapping. Either way, create nothing and close nothing yourself.
 
-**Housekeeping chore.** One stage runs outside the pipeline's ordering: `stage:housekeeping`, labelled `lifecycle:housekeeping` and blocked behind the PR gate bead, so it becomes ready only after a human merges the PR and closes the gate. Dispatch it with the **main checkout** as cwd — not the feature worktree — because the worktree it removes can be the parent's own. The worker runs `prune-worktrees.mjs`, retries once on a non-zero exit (exit `1` is normal: an open bead counts as survival), and then decides from the per-worktree report. It fails the chore and leaves it **open** when a `closed-bead` worktree is still `refused`; a `kept` or `refused` entry for an open bead is a normal report. Never close a chore over a worktree the script did not remove.
+**Housekeeping chore.** One feature-level stage runs outside the task pipeline's ordering: `stage:housekeeping`, labelled `lifecycle:housekeeping` and blocked behind the feature PR gate bead, so it becomes ready only after a human merges the PR and closes the gate. Dispatch it with the **main checkout** as cwd — not a worktree — because the worktree it removes can be the feature's own. The worker runs `prune-worktrees.mjs`, retries once on a non-zero exit (exit `1` is normal: an open bead counts as survival), and then decides from the per-worktree report. It fails the chore and leaves it **open** when a `closed-bead` worktree is still `refused`; a `kept` or `refused` entry for an open bead is a normal report. Never close a chore over a worktree the script did not remove.
 
-**Post-merge check.** The `stage:post-merge` chore, labelled `lifecycle:post-merge`, is the other stage blocked behind the PR gate, so it too becomes ready only after a human merges and closes the gate. Dispatch it with the **main checkout** as cwd: the commit it reads landed on the base branch. The worker runs `post-merge-check.mjs` once and reports the exit status — `0` passed, `1` failed, `2` inconclusive. Exit `1` has already filed one P1 escalation bead (`lifecycle:post-merge-escalation`, carrying the run URL and the failing job); the worker leaves its chore **open** and closes nothing else. Exit `2` also leaves the chore open, with nothing filed. The stage never retries, never re-runs the workflow, never reverts the merge, never reopens the parent, and builds no `stage:fix` chain — no fix round repairs a commit that already merged. It and `stage:housekeeping` are siblings on the gate: neither waits on the other, because an inconclusive check must not block the worktree reclamation.
+**Post-merge check.** The feature-level `stage:post-merge` chore, labelled `lifecycle:post-merge`, is the other stage blocked behind the feature PR gate, so it too becomes ready only after a human merges and closes the gate. Dispatch it with the **main checkout** as cwd: the commit it reads landed on the base branch. The worker runs `post-merge-check.mjs` once and reports the exit status — `0` passed, `1` failed, `2` inconclusive. Exit `1` has already filed one P1 escalation bead (`lifecycle:post-merge-escalation`, carrying the run URL and the failing job); the worker leaves its chore **open** and closes nothing else. Exit `2` also leaves the chore open, with nothing filed. The stage never retries, never re-runs the workflow, never reverts the merge, never reopens the parent, and builds no `stage:fix` chain — no fix round repairs a commit that already merged. It and `stage:housekeeping` are siblings on the gate: neither waits on the other, because an inconclusive check must not block the worktree reclamation.
 
 **Never expand an existing bead by running `create-task`** (or any other command that creates a bead). `create-task` creates a bead first and expands second, so running it for an existing bead leaves a **second parent** beside the original, which stays chore-less and never gets dispatched. `create-chores.mjs` expands a bead that already exists; it never creates parents.
 
@@ -112,11 +110,11 @@ A ready `execution:afk` task bead with no `stage:*` chore children has nothing t
 
 Chores already exist and their deps already encode the order, so dispatch is claim, spawn, record — claim the ready chore (`bd update <chore-id> --claim`), spawn the worker, then append its dispatch record to the same chore's trail.
 
-Load the universal stage runner prompt from the `run-pipeline-stage` skill's `prompts/stage-runner.md`, fill in all placeholders (including `<stage>` from the bead label, parent task description from `bd show <parent-id>`, prior SUMMARY/FILES_CHANGED from the last REPORT, chore bead ID, and the trail writer's path `<run-pipeline-stage-scripts>/trail-entry.mjs`), and spawn a subagent in **background** mode using the spawning mechanism described in the wake section, running from the feature worktree. Stage-specific policy comes from that skill's `playbooks/<stage>.md`. The prompt's lifecycle, remediation, and REPORT sections are the worker's contract — pass them through verbatim, never restate or trim them.
+Load the universal stage runner prompt from the `run-pipeline-stage` skill's `prompts/stage-runner.md`, fill in all placeholders (including `<stage>` from the bead label, parent task description from `bd show <parent-id>`, prior SUMMARY/FILES_CHANGED from the last REPORT, chore bead ID, and the trail writer's path `<run-pipeline-stage-scripts>/trail-entry.mjs`), and spawn a subagent in **background** mode using the spawning mechanism described in the wake section, running from the worktree the chore belongs to: the task worktree for a task stage chore, and the main checkout for feature-level post-merge or housekeeping. Stage-specific policy comes from that skill's `playbooks/<stage>.md`. The prompt's lifecycle, remediation, and REPORT sections are the worker's contract — pass them through verbatim, never restate or trim them.
 
 Record the dispatch on the chore itself, with the id the spawn call returned:
 ```bash
-bd note <chore-id> "[<ISO-timestamp>] dispatched: kind=stage worker=<agent-id>; cwd=<feature worktree>; session=<session reference, or none>"
+bd note <chore-id> "[<ISO-timestamp>] dispatched: kind=stage worker=<agent-id>; cwd=<worktree path>; session=<session reference, or none>"
 ```
 A stage chore needs no `completed:` record: its worker closes the chore, and a closed bead never reaches the in-progress query.
 
@@ -217,7 +215,8 @@ After initialization, Ralph waits for background agents to complete. Completions
 5. **Confirm** the worker closed its own leaf execution bead: `bd show <chore-id>` should read `closed`. If it is still open the worker died mid-stage — read its notes and re-dispatch. Never close it yourself.
 6. **Advance** the parent using the routing guidance in the `run-pipeline-stage` skill:
    - **Success paths** (code → verify, verify SUCCESS → review, review SUCCESS → document): create nothing — closing the chore already unblocked the next stage of the pre-created chain. Dispatch that newly ready `stage:*` chore (see _Dispatching a stage chore_ above); it records itself when it is dispatched.
-   - **Documenting → done**: do not close the parent feature bead — `bd close <parent-id>` refuses while its stage chores are open. Open/update the feature PR immediately (agent-branch → feature branch), report the PR URL in chat, then update the HITL PR gate bead with the PR URL. The `post-merge` and `housekeeping` stages close the parent through `close-settled-parent.mjs` once a human closes the gate and no child remains open.
+   - **Documenting → integrate**: closing the `document` chore unblocks the task's ready `stage:integrate` chore. Dispatch it. Its worker rebases `task/<task-id>` onto `feature/<feature-id>`, merges it into the feature branch, closes the integrate chore, and closes the implementation task through `close-settled-parent.mjs`.
+   - **Feature PR when every task closes**: after a task completes, check whether every implementation task under its feature is closed. When they are, open or reuse the single feature PR from `feature/<feature-id>` into the default branch (`node skills/workflow/ralph/scripts/open-feature-pr.mjs --feature <feature-id> --repo <main-checkout>`), report the URL in chat, and record it on the feature gate. Never create an epic branch or epic PR. The feature-level `post-merge` and `housekeeping` stages close the feature through `close-settled-parent.mjs` once a human merges and closes the gate and no child remains open.
    - **Failure paths** (`OUTCOME: BLOCKED` from any stage): create nothing. The worker already closed its failed chore and built its own remediation — a `stage:fix` chore plus a fresh instance of the failed stage blocked on it. Run the cap backstop (see below); if the parent is at `maxFixRounds`, block the parent instead and record it for shutdown. The failed chore is closed, so it has left the dispatch set; the worker's beads appear in `bd ready` and are picked up in step 7. `post-merge` and `housekeeping` are the exceptions: neither builds a chain, and each leaves its chore **open**, so read its record and notes and hand the chore to a human — never re-dispatch it, and for `post-merge` report the escalation bead the check filed.
 7. **Check for newly ready beads**: run `bd ready -l execution:afk`. For each ready bead with no worker in the dispatch set:
    - **Chore bead with `stage:*` label** (a worker-built remediation chore or a pre-created stage): find its parent via `bd show <chore-id>` (follow the `parent-child` dep). Run the cap backstop (see below). If under cap: dispatch it via _Dispatching a stage chore_. If at cap: block the parent (`bd update <parent-id> --status blocked --append-notes "<cap> reached"`) and record it for shutdown — create nothing.
@@ -247,11 +246,11 @@ Read `maxFixRounds` from the `create-task` skill's `pipeline.json`. If `fix_roun
 
 Proceed here when no agent work is in flight (the dispatch set is empty), no work is dispatchable (nothing returned by `bd ready -l execution:afk` — no `stage:*` chore, no childless feature to decompose, no ready, claimable chore-less `execution:afk` task bead awaiting expansion — claimability is part of dispatchability: an `execution:afk` bead behind an open `lifecycle:feature-pr` HITL gate cannot be claimed, so it does not keep ralph awake), and `pending-gates.mjs` reports a non-empty `pendingHumanAction` — an **unblocked** `lifecycle:feature-pr` gate (a feature genuinely awaiting human merge) or an epic tagged `awaiting-epic-pr-merge`. Gates still parked behind their own pipeline do not count (REFERENCE.md, _Gate predicate_). Ralph stops rather than burning requests on idle polls.
 
-1. For each **multi-feature** epic whose feature beads are all closed but not yet tagged `awaiting-epic-pr-merge`, open/update an epic PR to main, then tag the epic `awaiting-epic-pr-merge`. Skip single-feature epics — their feature branch PRs already target `main` directly.
+1. Epics have no integration branch and no epic PR; every feature PR targets the default branch directly. Do not create an epic branch or epic PR.
 2. Run `bd dolt push` and gate it on the exit status: non-zero, retry once, then stop and report the command, exit code and stderr as a sync blocker — no Pending Human Action table.
 3. Collect the table rows from the script's `pendingHumanAction` list:
    - Run `node skills/workflow/ralph/scripts/pending-gates.mjs`
-   - For each entry, run `bd show <id>` to retrieve the PR URL from bead notes. `kind: "feature-pr"` rows read "review and merge the feature PR"; `kind: "epic-pr"` rows read "review and merge the epic PR into main".
+   - For each entry, run `bd show <id>` to retrieve the PR URL from bead notes. `kind: "feature-pr"` rows read "review and merge the feature PR"; `kind: "epic-pr"` rows are legacy records and create no epic PR.
 4. Output the **Pending Human Action** summary:
    ```
    ⏸️  Ralph is paused — human action required before work can continue.
@@ -259,7 +258,6 @@ Proceed here when no agent work is in flight (the dispatch set is empty), no wor
    | Bead ID | Title | Action needed | PR |
    |---------|-------|---------------|----|
    | <id>    | <title> | Review and merge feature PR, then `bd close <id>` to unblock ralph | <url or "–"> |
-   | <id>    | <title> | Review and merge epic PR into main | <url or "–"> |
    ...
 
    When you've completed the above actions, prompt me to continue.
@@ -272,7 +270,7 @@ Proceed here when no agent work is in flight (the dispatch set is empty), no wor
 
 When nothing is in flight AND nothing is dispatchable — the dispatch set is empty, and `bd ready -l execution:afk` returns nothing (no `stage:*` chore, no childless feature to decompose, no ready, claimable chore-less task bead awaiting expansion — see _The in-flight invariant_ in the `ralph` skill's REFERENCE.md):
 
-1. For each **multi-feature** epic whose feature beads are complete, open/update a PR from `epic/<epic-id>` into `main`, then tag the epic `awaiting-epic-pr-merge`. Skip single-feature epics — no epic branch exists.
+1. Epics have no integration branch and no epic PR; every feature PR targets the default branch directly. Do not create an epic branch or epic PR.
 2. Run:
    ```bash
    bd dolt push
@@ -336,8 +334,8 @@ All beads complete.
 - **Never** keep a state file beside the tracker: a fact with no bead field becomes a trail entry, and a handle the wake mechanism needs stays with that mechanism.
 - **Never** run `create-task` for a bead that already exists to give it a pipeline — it creates a **second parent**. Expand with `create-chores.mjs --parent <id>`.
 - **Max fix rounds** per parent is a read-only backstop (read `maxFixRounds` from the `create-task` skill's `pipeline.json`; count `stage:fix` chore children); block the parent at cap and create nothing.
-- **Always** run feature chores in the feature worktree (`.agent-cortex/worktrees/<parent-id>`), never from repo root.
-- **Never** auto-merge feature or epic PRs — merge decisions are human-controlled.
-- **Never** continue past feature completion until PR `feature/<parent-id> -> epic/<epic-id>` is merged and the child HITL PR gate bead is closed by a human.
-- **Never** continue past epic completion until PR `epic/<epic-id> -> main` is merged.
-- **When a feature hits the HITL PR gate, push and open the PR immediately and report the URL — do not wait for explicit approval to push or create the PR.**
+- **Always** run task stage chores in the task worktree (`.agent-cortex/worktrees/<task-id>`); run feature-level post-merge and housekeeping from the main checkout, never from repo root.
+- **Never** auto-merge a feature PR — merge decisions are human-controlled.
+- **Never** create an epic integration branch or an epic PR; features target the default branch directly.
+- **Never** continue past feature completion until the single feature PR `feature/<feature-id> -> <default branch>` is merged and the feature HITL gate bead is closed by a human.
+- **When all implementation tasks under a feature are closed, open the single feature PR immediately, report the URL, and record it on the feature gate — do not wait for explicit approval to push or create the PR.**

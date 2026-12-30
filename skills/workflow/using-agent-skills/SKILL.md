@@ -38,9 +38,11 @@ Task arrives
     │   ├── Proving one behaviour? ────────→ tdd
     │   ├── Designing an interface? ───────→ design-an-interface
     │   └── Need style conventions? ───────→ style-code
+    ├── Reviewing a pull request? ─────────→ review-pr
     ├── Reviewing code? ───────────────────→ style-code
     │   ├── Security concerns? ────────────→ scan-secrets
-    │   └── Reviewing tests? ──────────────→ style-tests
+    │   ├── Reviewing tests? ──────────────→ style-tests
+    │   └── Architecture fit? ─────────────→ style-architecture
     ├── Writing tests? ────────────────────→ style-tests
     ├── Writing docs? ─────────────────────→ style-documentation
     ├── Writing external comms? ───────────→ style-comms

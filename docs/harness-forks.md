@@ -10,8 +10,8 @@ nothing downstream branches on the harness. Each section below records one fork,
 related forks: what it is, the value on each harness, the authored home, and why the fork exists
 instead of a single mechanism.
 
-Four sections are documented here: three extracted from `## Agent Conventions` in `AGENTS.md`, and
-the `report.mjs` filesystem searches from `## Skill Conventions`.
+Five sections are documented here: three extracted from `## Agent Conventions` in `AGENTS.md`, and
+the `report.mjs` filesystem searches and the `review-pr` presentation fork from `## Skill Conventions`.
 
 ## The planner ↔ ralph peer channel
 
@@ -119,3 +119,25 @@ shared module, is the drift they prevent.
 token renders one install's path at install time, while the walk also reaches the copy
 `test/review-report.test.mjs` vendors into a temp root, and one vocabulary file serves the authored
 tree, both installs and that copy.
+
+## `review-pr` report presentation
+
+**What the fork is.** The presentation step forks through the path row `{{PATH:review_pr_presentation}}`:
+
+| Token | pi | claude |
+|---|---|---|
+| `{{PATH:review_pr_presentation}}` | `docs/review-pr/presentation-html.md` | `docs/review-pr/presentation-claude.md` |
+
+**Authored home.** `skills/review/review-pr/SKILL.md` and its `REFERENCE.md` name the path row once;
+the coordinator session reads the guide its install resolves to. The claude guide publishes the
+self-contained HTML with the `Artifact` tool; the pi guide opens the HTML in the default browser.
+
+**Why the fork exists.** Claude Code's hosted `Artifact` tool renders a local HTML file into a
+private page. pi has no artifact surface, so the same report is written as self-contained HTML and
+opened in a browser. The two mechanisms need different instructions, so the fork selects a guide
+rather than naming one tool. A null-mapped capability token would drop on pi and warn at install
+time, which a shipped skill must avoid; a `PATH` row selects the right guide without a null token.
+
+**Why both guides ship in both installs.** `installShippedFiles` copies every `docs/` path named in
+the token map, so both guides sit in both staged trees. Only the harness's resolved path is named
+in its rendered skills; the other guide is inert.

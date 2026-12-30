@@ -19,6 +19,8 @@
     "skills/",
     "agents/",
     "docs/skills/skill-anatomy.md",
+    "docs/review-pr/presentation-claude.md",
+    "docs/review-pr/presentation-html.md",
     "extensions/*.ts",
     "extensions/lib/",
     "extensions/*/*.ts",

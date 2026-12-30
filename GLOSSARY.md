@@ -109,3 +109,15 @@ A measurable quality requirement, such as latency, availability, security, acces
 privacy, compliance or operability. It is a requirement with an acceptance criterion, not an
 implementation detail.
 _Avoid_: quality attribute note, technical constraint only
+
+**change brief**:
+The discovery record of a review-pr run: the purpose of the change, how it fits the repository
+architecture, the key documents in reading order, the acceptance criteria and their source, and the
+risk areas.
+_Avoid_: PR summary, discovery note
+
+**architecture basis**:
+The source style-architecture judges against: repository documentation (`documented`), the visible
+structure inferred from code (`inferred`), or the built-in DDD and ports-and-adapters baseline
+(`default-baseline`).
+_Avoid_: architecture assumption, default architecture

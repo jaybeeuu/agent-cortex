@@ -65,6 +65,10 @@
     "feedback_writer_scalar": {
       "claude": { "base": "plugin_root", "relative": "scripts/lib/yaml-scalar.mjs" },
       "pi": { "base": "plugin_root", "relative": "scripts/lib/yaml-scalar.mjs" }
+    },
+    "review_pr_presentation": {
+      "claude": { "base": "plugin_root", "relative": "docs/review-pr/presentation-claude.md" },
+      "pi": { "base": "plugin_root", "relative": "docs/review-pr/presentation-html.md" }
     }
   },
   "layouts": {

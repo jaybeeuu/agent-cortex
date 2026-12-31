@@ -52,6 +52,7 @@ check parses — `major`, `minor`, `patch` or `none`. `style-versioning` owns th
 - **Skills are portable, not repo documentation** — `skills/` and repo-local `.agents/skills/` carry general practice and the author's portable preferences, never this repository's configuration. Create a skill with the `write-a-skill` skill, refactor one with `refactor-skill`; the anatomy, naming, grouping and token rules: `docs/skills/skill-anatomy.md`.
 - Add a utility script to `scripts/` when an operation is deterministic and would otherwise be regenerated each time; a `skills/<group>/<name>/` directory with no `SKILL.md` is not tooling (`docs/dev-loop.md`).
 - **`report.mjs` searches the filesystem twice through recorded forks** — rationale: `docs/harness-forks.md` (_`report.mjs` filesystem searches_).
+- **`review-pr` presents its report from a per-harness guide** — rationale: `docs/harness-forks.md` (_`review-pr` report presentation_).
 
 ## Agent Conventions
 

@@ -72,6 +72,7 @@ description: Defines this project's coding style, conventions, and architectural
 
 - [tdd](../../engineering/tdd/SKILL.md) — the red-green loop that drives the code being named.
 - [style-tests](../style-tests/SKILL.md) — assertion, mock, and test-data conventions, which these rules leave out.
+- [style-architecture](../style-architecture/SKILL.md) — macro boundaries, dependency direction, data ownership, and fit with documented architecture; this skill keeps module-level naming and shape.
 - [grill-with-docs](../../engineering/grill-with-docs/SKILL.md) — the ubiquitous language that names and boundaries should follow.
 - [scan-secrets](../../engineering/scan-secrets/SKILL.md) — run before committing, for leaked secrets these rules cannot catch.
 

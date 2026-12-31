@@ -31,12 +31,13 @@ presents one report.
   opened in the default browser elsewhere. The fork is a path row selecting `docs/review-pr/presentation-claude.md`
   or `docs/review-pr/presentation-html.md`, not a null capability token.
 - `style-architecture` is a new macro architecture skill, separate from module-level `style-code`.
-  It judges against repository documentation. With documentation absent or partial it asks the
-  human to supply docs, infer the visible architecture, use the default DDD and
-  ports-and-adapters/hexagonal baseline, or skip. Every finding names its basis as `documented`,
-  `inferred`, or `default-baseline`. A deliberate architecture change is judged on the coherence of
-  its new shape and its records, not on departure from the old shape; inferred mismatches never
-  exceed `should-fix`.
+  It judges against repository documentation and treats the existing architecture as the default
+  rule for every change. With documentation absent or partial it asks the human to supply docs,
+  infer the visible architecture, use the default DDD and ports-and-adapters/hexagonal baseline, or
+  skip. Every finding names its basis as `documented`, `inferred`, or `default-baseline`. A change
+  may depart from the existing architecture only when it is intentional, declared, and documented;
+  an unintended, undeclared, or unrecorded deviation is a finding. With that evidence, the new
+  shape is judged on coherence and records. Inferred mismatches never exceed `should-fix`.
 - The path writes no beads, no `defect:*` labels, and no pipeline records. It is a review assist,
   not a gate, and may later be called at the end of an epic pipeline.
 

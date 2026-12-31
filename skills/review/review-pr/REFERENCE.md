@@ -121,10 +121,11 @@ Change brief: <brief>
 Architecture basis: <basis>
 
 Load and apply the style-architecture skill at {{PATH:skills/style/style-architecture/SKILL.md}}
-using the architecture basis recorded in the brief. Judge placement, boundary leaks, dependency
-direction, data and state ownership, and whether a deliberate architecture change is coherent and
-recorded. State the basis on every finding. Treat inferred and default-baseline mismatches as at
-most should-fix.
+using the architecture basis recorded in the brief. Treat the existing architecture as the default
+rule. Judge placement, boundary leaks, dependency direction, data and state ownership, and any
+architecture departure: a departure needs evidence that it is intentional, declared, and documented,
+and otherwise is a finding. State the basis on every finding. Treat inferred and default-baseline
+mismatches as at most should-fix.
 ```
 
 ### security

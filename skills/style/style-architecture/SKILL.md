@@ -21,8 +21,8 @@ description: "Assesses macro architecture: documented boundaries, dependency dir
 
 ## Philosophy / rationale
 
-- Documentation is the source of truth. An undocumented structure inferred from code is evidence about today, not a rule the change must keep.
-- Architecture changes on purpose. A change that records a new decision is judged on the coherence of its new shape, not on its distance from the old one.
+- The existing architecture is the default rule. A change follows the repository's documented architecture, or the visible architecture when no documents exist, unless it intends to change it.
+- Architecture changes deliberately. A departure is a finding unless the change declares its intent and the repository records the new decision or updated architecture docs. An unintended, undeclared, or unrecorded deviation is not a licence to redraw the architecture.
 - A finding states its basis. A reader can then tell a contradiction with a recorded decision from a pattern noticed in the code.
 
 ## Workflow
@@ -40,10 +40,10 @@ description: "Assesses macro architecture: documented boundaries, dependency dir
    In `review-pr`, the change brief carries this status and the dispatcher asks the human. On a direct invocation, ask with {{CAPABILITY:ask_user}}.
 3. **State the model.** Name the components or contexts in scope, their ownership, dependency direction, ports and external boundaries, and where data and state live. Mark each claim with its basis: `documented`, `inferred`, or `default-baseline`.
 4. **Assess the change.**
-   - Check placement, boundary leaks, dependency direction and cycles, ownership of data and state, and cross-boundary coupling.
-   - Check for a deliberate architecture change: a new decision record, updated architecture docs, or a declared redesign in the change description. Judge the new shape for coherence, consequences, and complete records. A stale record is an "update the record" finding, not a reason to revert.
-   - A contradiction with `documented` architecture is `blocking` only when the change records no new decision.
-   - A mismatch with `inferred` or `default-baseline` architecture is at most `should-fix`; state what was inferred and ask whether the change is intended.
+   - Follow the existing architecture as the default. Check placement, boundary leaks, dependency direction and cycles, ownership of data and state, and cross-boundary coupling.
+   - Require evidence of an intentional architecture change: the change explains why the architecture changes, declares the new shape in its description, commit, or issue, and the repository records it in a decision record or architecture docs. Without all three, treat a departure as unintended.
+   - When all three are present, judge the new shape for coherence, consequences, and complete records.
+   - An unintended, undeclared, or unrecorded deviation from `documented` architecture is `blocking`. A mismatch with `inferred` or `default-baseline` architecture is at most `should-fix`; state what was inferred and ask whether the change is intended.
    - Leave parts you cannot establish as gaps; do not fill them by guessing.
 5. **Report findings.** Each finding names its basis, its severity (`blocking`, `should-fix`, or `nit`), the evidence (`path:line` or document section), the impact, and the options with their outcomes when a decision is needed. A change with no architecture problem passes; an unassessed gap reports as a gap.
 

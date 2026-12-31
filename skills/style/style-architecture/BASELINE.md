@@ -28,6 +28,9 @@ from it `default-baseline`.
 
 ## Guardrail
 
-A deliberate architecture change may still pass. Judge whether the new shape is coherent and
-recorded, not whether it matches this baseline. An inferred or default-baseline mismatch is at most
-`should-fix` and asks whether the change is intended.
+The existing architecture is the default. A change that departs from this baseline or the visible
+architecture must be intentional, declared, and documented: it explains why, names the new shape in
+its description or commit, and records the decision or updated architecture docs. Without that
+evidence, report the departure as unintended. With it, judge the new shape for coherence and
+consequences. An inferred or default-baseline mismatch is at most `should-fix` and asks whether the
+change is intended.
